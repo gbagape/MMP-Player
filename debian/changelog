@@ -1,5 +1,5 @@
-mmp-player (1.1-5~resolute1) resolute; urgency=medium
+mmp-player (1.2-1~resolute1) resolute; urgency=medium
 
-  * Actualizare completa v1.1 (drag fereastra + afisare versiune)
+  * Suport link-uri m3u8/IPTV, selector rezolutie stream si afisare nume canal
 
- -- gbagape <gbagape@gmail.com>  Fri, 27 Nov 2026 21:25:55 +0200
+ -- gbagape <gbagape@gmail.com>  Mon, 30 Nov 2026 14:53:34 +0200
