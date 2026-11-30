@@ -1,0 +1,12 @@
+Activează compilarea pachetelor lipsă din binhost (o singură dată, ca root):
+
+find -L /etc/portage/make.conf -type f -exec sed -i 's/--getbinpkgonly/--getbinpkg=y/g; s/getbinpkgonly//g' {} +
+sed -i 's/sync-type = git/sync-type = webrsync/g' /etc/portage/repos.conf/*
+emerge-webrsync
+
+
+
+Instalează mpv nativ și rulează installer-ul tău oficial:
+
+emerge --ask media-video/mpv dev-python/python-mpv
+./MMP-Player-1.1-Linux-Universal.run

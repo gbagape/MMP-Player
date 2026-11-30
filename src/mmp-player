@@ -9,6 +9,7 @@
 
 import sys, os, json, locale, subprocess, mpv
 from datetime import datetime
+from urllib.parse import urlparse
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QPushButton, QSlider, QLabel, QFileDialog, QInputDialog, QFrame,
@@ -117,7 +118,7 @@ TRADUCERI = {
         "dlg_url_title": "Deschide URL", "dlg_url_lbl": "Lipește link-ul video:",
         "dlg_files_title": "Alege fișier(e)", "dlg_dir_title": "Alege folderul",
         "dlg_sub_title": "Alege subtitrarea", "about_title": "Despre MMP Player",
-        "about_text": "MMP Player (Multimedia Player) v1.1\n\nPlayer multimedia bazat pe PyQt6 și libmpv.\nLicență: GNU General Public License v1.1 (GPL-3.0-or-later)\n\nAcest program este software liber și vine FĂRĂ NICIO GARANȚIE.",
+        "about_text": "MMP Player (Multimedia Player) v1.2\n\nPlayer multimedia bazat pe PyQt6 și libmpv.\nLicență: GNU General Public License v1.2 (GPL-3.0-or-later)\n\nAcest program este software liber și vine FĂRĂ NICIO GARANȚIE.",
         "btn_license": "📜 Licență GPL v3",
         "lic_win_title": "Licență GNU GPL v3 - MMP Player",
         "osd_vol": "Volum: {vol}%", "osd_mute_on": "Mut: Pornit", "osd_mute_off": "Mut: Oprit",
@@ -1056,12 +1057,13 @@ class PlayerPersonal(QMainWindow):
             input_vo_keyboard=False, input_cursor=False,
             ytdl=True,
             ytdl_raw_options="cookies-from-browser=firefox",
-            ytdl_format="bestvideo[height<=1080][vcodec!^=av01]+bestaudio/best[height<=1080]",
-            hwdec="vaapi",
+            ytdl_format="bestvideo[height<=1080][vcodec!^=av01]+bestaudio/best[height<=1080]/best",
+            user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            hwdec="auto",
             cache="yes",
             demuxer_max_bytes="150M",
             demuxer_max_back_bytes="75M",
-            demuxer_lavf_o="soundfont=/usr/share/sounds/sf2/FluidR3_GM.sf2",
+            demuxer_lavf_o="protocol_whitelist=[file,http,https,tcp,tls,crypto,hls],reconnect=1,reconnect_streamed=1,reconnect_delay_max=5",
             sub_auto=self.setari["sub_auto"], sub_file_paths="Subs:Subtitles:subtitles",
             sub_codepage=self.setari["sub_codare"], sub_font_size=self.setari["sub_marime"],
             sub_color=self.setari["sub_culoare"], sub_pos=self.setari["sub_pozitie"],
@@ -1337,11 +1339,13 @@ class PlayerPersonal(QMainWindow):
         self.tb.setStyleSheet("QToolBar { background: #e8e8e8; border-bottom: 1px solid #aaa; spacing: 4px; padding: 3px; } QToolButton { padding: 3px; border-radius: 3px; } QToolButton:hover { background: #cce8ff; border: 1px solid #3399ff; }")
         self.addToolBar(self.tb)
 
+
         st = self.style()
         unelte = (
             (QIcon.fromTheme("document-open", st.standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton)), "Deschide fisier", self.deschide_fisiere),
             (QIcon.fromTheme("folder-open", st.standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon)), self.tr("tt_dir"), self.deschide_folder),
             (QIcon.fromTheme("applications-internet", st.standardIcon(QStyle.StandardPixmap.SP_DriveNetIcon)), self.tr("tt_url"), self.deschide_url),
+            (QIcon.fromTheme("video-display", st.standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)), "Rezoluție stream (1080p, 720p, Auto)", self.alege_rezolutie_stream),
             (QIcon.fromTheme("camera-photo", st.standardIcon(QStyle.StandardPixmap.SP_DesktopIcon)), "Captura de ecran", lambda: self.player.command("screenshot")),
             (QIcon.fromTheme("view-fullscreen", st.standardIcon(QStyle.StandardPixmap.SP_TitleBarMaxButton)), self.tr("tt_full"), self.toggle_fullscreen),
             (QIcon.fromTheme("media-skip-backward", st.standardIcon(QStyle.StandardPixmap.SP_MediaSkipBackward)), self.tr("tt_prev"), self.anterior_sigur),
@@ -1349,6 +1353,7 @@ class PlayerPersonal(QMainWindow):
             (QIcon.fromTheme("media-view-subtitles", st.standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView)), "Incarca subtitrare", self.incarca_subtitrare),
             (QIcon.fromTheme("preferences-system", st.standardIcon(QStyle.StandardPixmap.SP_FileDialogListView)), "Preferinte (Ctrl+P)", self.deschide_preferinte),
         )
+
         for ico, tip, fn in unelte:
             act = QAction(ico, tip, self)
             act.setToolTip(tip)
@@ -1356,7 +1361,7 @@ class PlayerPersonal(QMainWindow):
             self.tb.addAction(act)
 
     def arata_despre(self):
-        ver = "1.1 (local)"
+        ver = "1.2 (local)"
         for cmd in (
             ["dpkg-query", "-W", "-f=${Version}", "mmp-player"],
             ["rpm", "-q", "--qf", "%{VERSION}", "mmp-player"],
@@ -1401,7 +1406,38 @@ class PlayerPersonal(QMainWindow):
         text_initial = clip if clip.startswith(("http://", "https://")) else ""
         url, ok = QInputDialog.getText(self, self.tr("tt_url"), self.tr("dlg_url_lbl"), text=text_initial)
         if ok and url.strip():
-            link = url.strip()
+            raw_link = url.strip()
+            custom_referer = ""
+            custom_ua = ""
+
+            # Suport pentru link-uri cu antete lipite cu '|' (ex: https://.../index.m3u8|Referer=https://site.ro)
+            if "|" in raw_link:
+                parts = raw_link.split("|")
+                link = parts[0].strip()
+                for p in parts[1:]:
+                    if p.lower().startswith("referer="):
+                        custom_referer = p.split("=", 1)[1].strip()
+                    elif p.lower().startswith("user-agent="):
+                        custom_ua = p.split("=", 1)[1].strip()
+            else:
+                link = raw_link
+
+            este_hls = any(ext in link.lower() for ext in (".m3u8", ".m3u", "/hls/", "playlist.m3u8", "chunklist"))
+
+            # Dezactiveaza yt-dlp pentru fluxuri directe m3u8; il lasa activ pentru pagini web (YouTube etc.)
+            self.player.ytdl = not este_hls
+
+            # Seteaza automat Referer-ul pe domeniul sursa daca nu a fost dat manual
+            if not custom_referer:
+                parsed = urlparse(link)
+                if parsed.scheme and parsed.netloc:
+                    custom_referer = f"{parsed.scheme}://{parsed.netloc}/"
+
+            if custom_referer:
+                self.player.referrer = custom_referer
+            if custom_ua:
+                self.player.user_agent = custom_ua
+
             self.ultimul_playlist = [link]
             self.fisier_curent = link
             self.player.command("playlist-clear")
@@ -1409,7 +1445,50 @@ class PlayerPersonal(QMainWindow):
             self.player.pause = False
             self.setWindowTitle("Stream URL - MMP Player")
             self.dock_titlu.setText(link)
-            self.adauga_in_playlist(tuple((url.strip(),)))
+
+    def alege_rezolutie_stream(self):
+        """Afișează un meniu de selecție pentru rezoluțiile disponibile ale stream-ului curent."""
+        try:
+            tracks = self.player.track_list or []
+        except Exception:
+            tracks = []
+
+        optiuni = [("Automat (Cea mai bună calitate)", "auto")]
+        for t in tracks:
+            if t.get("type") == "video":
+                vid_id = str(t.get("id"))
+                w = t.get("demux-w") or t.get("w") or ""
+                h = t.get("demux-h") or t.get("h") or ""
+                bitrate = t.get("hls-bitrate") or t.get("demux-bitrate")
+                eticheta = f"{w}x{h}" if (w and h) else f"Flux video #{vid_id}"
+                if bitrate:
+                    eticheta += f" ({int(bitrate // 1000)} kbps)"
+                optiuni.append((eticheta, vid_id))
+
+        if len(optiuni) <= 1:
+            QMessageBox.information(
+                self,
+                "Rezoluție Stream",
+                "Acest flux are o singură rezoluție sau nu a fost încărcat încă."
+            )
+            return
+
+        lista_nume = [o[0] for o in optiuni]
+        vid_curent = str(getattr(self.player, "vid", "auto"))
+        index_curent = next((i for i, (_, val) in enumerate(optiuni) if val == vid_curent), 0)
+
+        ales, ok = QInputDialog.getItem(
+            self,
+            "Rezoluție Stream",
+            "Selectează calitatea video:",
+            lista_nume,
+            index_curent,
+            False
+        )
+        if ok and ales:
+            val_aleasa = next(v for n, v in optiuni if n == ales)
+            self.player.vid = val_aleasa
+            self.player.show_text(f"Rezoluție: {ales}", 1500)
 
     def incarca_setari(self):
         s = dict(SETARI_IMPLICITE)
@@ -1432,13 +1511,6 @@ class PlayerPersonal(QMainWindow):
         if True:
             self.consola.hide()
             self.sm_dock.show()
-        else:
-            self.sm_dock.hide()
-            ordine = {"bsplayer": 0, "xine": 1, "winamp": 2}
-            self.consola.stack.setCurrentIndex(ordine.get(nume, 0))
-            self.consola.adjustSize()
-            if not self.isFullScreen():
-                self.consola.show()
 
     def schimba_skin_rapid(self):
         toate = ("dark", "blue", "light")
@@ -1514,36 +1586,135 @@ class PlayerPersonal(QMainWindow):
             self.player.sub_pos = self.setari["sub_pozitie"]
             self.player.volume = self.setari["volum_implicit"]
 
+    def parseaza_lista_m3u(self, sursa):
+        continut = ""
+        try:
+            if sursa.startswith(("http://", "https://")):
+                import urllib.request
+                req = urllib.request.Request(
+                    sursa,
+                    headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"}
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    ctype = resp.headers.get("Content-Type", "").lower()
+                    if "text/html" in ctype:
+                        return None
+                    continut = resp.read().decode("utf-8", errors="ignore")
+            elif os.path.isfile(sursa):
+                with open(sursa, "r", encoding="utf-8", errors="ignore") as f:
+                    continut = f.read()
+        except Exception:
+            return None
+
+        # Orice playlist IPTV valid TREBUIE să înceapă cu #EXTM3U; dacă e HTML sau stream HLS simplu, renunțăm
+        if not continut.lstrip().startswith("#EXTM3U"):
+            return None
+        if "#EXT-X-TARGETDURATION" in continut or "#EXT-X-STREAM-INF" in continut:
+            return None
+
+        canale = []
+        nume_curent = None
+        for linie in continut.splitlines():
+            linie = linie.strip()
+            if not linie:
+                continue
+            if linie.startswith("#EXTINF:"):
+                nume_curent = linie.split(",", 1)[1].strip() if "," in linie else None
+            elif not linie.startswith("#"):
+                if linie.startswith(("http://", "https://")) or os.path.exists(linie):
+                    titlu = nume_curent or os.path.basename(linie.split("?")[0]) or linie
+                    canale.append((titlu, linie))
+                nume_curent = None
+
+        return canale if len(canale) > 0 else None
+
+
     def adauga_in_playlist(self, fisiere):
         self.salveaza_pozitia_curenta()
-        self.ultimul_playlist = list(fisiere)
+        self.nume_canale = {}
+        elemente_finale = []
+
+        for f in fisiere:
+            if ".m3u" in f.lower():
+                canale = self.parseaza_lista_m3u(f)
+                if canale:
+                    for titlu, link_canal in canale:
+                        elemente_finale.append(link_canal)
+                        self.nume_canale[link_canal] = titlu
+                    continue
+            elemente_finale.append(f)
+
+        self.ultimul_playlist = elemente_finale
         self.fisier_curent = self.ultimul_playlist[0] if self.ultimul_playlist else None
         self.player.command("playlist-clear")
-        for idx, f in enumerate(fisiere):
-            nume = os.path.basename(f)
+
+        for idx, f in enumerate(self.ultimul_playlist):
+            cale_curata = f.split("?")[0].lower()
+            este_hls = cale_curata.endswith((".m3u8", ".m3u"))
+            if idx == 0:
+                self.player.ytdl = not este_hls
             self.player.command("loadfile", f, "replace" if idx == 0 else "append")
-        if fisiere:
-            nume = os.path.basename(next(iter(fisiere)))
+
+
+        if self.ultimul_playlist:
+            primul = self.ultimul_playlist[0]
+            nume = self.nume_canale.get(primul) or os.path.basename(primul.split("?")[0]) or primul
             self.setWindowTitle(f"{nume} - MMP Player")
             self.dock_titlu.setText(nume)
+            self.player.pause = False
 
     def deschide_fisiere(self):
         fisiere, _ = QFileDialog.getOpenFileNames(
             self, "Alege fisier(e)", self.setari["folder_implicit"],
-            "Media (*.mp4 *.mkv *.avi *.mov *.webm *.flv *.wmv *.ogv *.mp3 *.ogg *.oga *.opus *.flac .mid* .midi* *.wav);;Toate (*)"
+            "Media & Playlist (*.mp4 *.mkv *.avi *.mov *.webm *.flv *.wmv *.ogv *.mp3 *.ogg *.oga *.opus *.flac *.mid *.midi *.wav *.m3u *.m3u8);;Toate (*)"
         )
-        if fisiere: self.adauga_in_playlist(fisiere)
+        if fisiere:
+            self.adauga_in_playlist(fisiere)
 
     def deschide_folder(self):
         folder = QFileDialog.getExistingDirectory(self, self.tr("dlg_dir_title"), self.setari["folder_implicit"])
         if folder:
             ext = (
                 ".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".ogv",
-                ".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".mid", ".midi"
+                ".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".mid", ".midi",
+                ".m3u", ".m3u8"
             )
             fisiere = [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.lower().endswith(ext)]
-            if fisiere: 
+            if fisiere:
                 self.adauga_in_playlist(fisiere)
+
+    def deschide_url(self):
+        clip = QApplication.clipboard().text().strip()
+        text_initial = clip if clip.startswith(("http://", "https://")) else ""
+        url, ok = QInputDialog.getText(self, self.tr("tt_url"), self.tr("dlg_url_lbl"), text=text_initial)
+        if ok and url.strip():
+            raw_link = url.strip()
+            custom_referer = ""
+            custom_ua = ""
+
+            if "|" in raw_link:
+                parts = raw_link.split("|")
+                link = parts[0].strip()
+                for p in parts[1:]:
+                    if p.lower().startswith("referer="):
+                        custom_referer = p.split("=", 1)[1].strip()
+                    elif p.lower().startswith("user-agent="):
+                        custom_ua = p.split("=", 1)[1].strip()
+            else:
+                link = raw_link
+
+            if not custom_referer:
+                parsed = urlparse(link)
+                if parsed.scheme and parsed.netloc:
+                    custom_referer = f"{parsed.scheme}://{parsed.netloc}/"
+            if custom_referer:
+                self.player.referrer = custom_referer
+            if custom_ua:
+                self.player.user_agent = custom_ua
+
+            self.adauga_in_playlist([link])
+
+
 
     def incarca_subtitrare(self):
         sub, _ = QFileDialog.getOpenFileName(self, self.tr("dlg_sub_title"), self.setari["folder_implicit"], "Subtitrari (*.srt *.sub *.ass *.vtt)")
@@ -1671,6 +1842,26 @@ class PlayerPersonal(QMainWindow):
 
     def actualizeaza_interfata(self):
         try:
+            cale_activa = self.player.path
+            if cale_activa and cale_activa != getattr(self, "_ultima_cale_afisata", None):
+                self._ultima_cale_afisata = cale_activa
+                self.fisier_curent = cale_activa
+                # Ia numele canalului din dicționarul IPTV, din metadatele mpv (media-title) sau din numele fișierului
+                nume_iptv = getattr(self, "nume_canale", {}).get(cale_activa)
+                titlu_mpv = self.player.media_title
+                if nume_iptv:
+                    nume_afisat = nume_iptv
+                elif titlu_mpv and not titlu_mpv.startswith(("http://", "https://")) and "script>" not in titlu_mpv:
+                    nume_afisat = titlu_mpv
+                else:
+                    nume_afisat = os.path.basename(cale_activa.split("?")[0]) or cale_activa
+
+                self.setWindowTitle(f"{nume_afisat} - MMP Player")
+                self.dock_titlu.setText(nume_afisat)
+        except Exception:
+            pass
+
+        try:
             pos, dur = self.player.time_pos, self.player.duration
         except Exception:
             return
@@ -1683,6 +1874,7 @@ class PlayerPersonal(QMainWindow):
             self.dock_t2.setText(t_dur)
             for sl in (self.consola.cl_seek, self.dock_seek):
                 if not sl.isSliderDown(): sl.setValue(val)
+
 
     def keyPressEvent(self, event):
         k = event.key()

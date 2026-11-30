@@ -2,7 +2,7 @@
 set -e
 
 APP="mmp-player"
-VER="1.1"
+VER="1.2"
 OUT="dist"
 rm -rf "$OUT" build_tmp
 mkdir -p "$OUT" build_tmp
@@ -133,5 +133,5 @@ fi
 
 rm -rf build_tmp
 echo ""
-echo "✅ Toate pachetele au fost generate în folderul MMP-Player-1.1/$OUT/:"
+echo "✅ Toate pachetele au fost generate în folderul MMP-Player-1.2/$OUT/:"
 ls -lh "$OUT"
