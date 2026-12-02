@@ -22,8 +22,172 @@ from PyQt6.QtGui import QAction, QIcon, QColor, QShortcut, QKeySequence, QPixmap
 from PyQt6.QtCore import Qt, QTimer, QSize, QLocale
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QStyle
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit, QListWidget, QListWidgetItem, QSizeGrip
+from PyQt6.QtCore import Qt, pyqtSignal
 
 CONFIG_FILE = os.path.expanduser("~/.config/mmp_player.json")
+
+class FereastraPlaylistIPTV(QWidget):
+    canal_ales = pyqtSignal(str)
+
+    def __init__(self, canale, player_principal):
+        super().__init__(player_principal, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+        self.player = player_principal
+        self.canale = canale  # listă de tupluri (titlu, link_canal, grup)
+        self.setMinimumSize(240, 280)
+        self.resize(330, self.player.frameGeometry().height())
+        self.prag_lipire = 30
+        self.este_lipita = False
+        self.offset_lipire = None
+        self.pozitie_drag = None
+
+        self.setStyleSheet("""
+            QWidget { background-color: #1e1e1e; color: #ffffff; }
+            QComboBox { background-color: #2d2d2d; border: 1px solid #444; padding: 5px; color: #ffffff; }
+            QComboBox QAbstractItemView { background-color: #2d2d2d; color: #ffffff; selection-background-color: #0078d7; }
+            QLineEdit { background-color: #2d2d2d; border: 1px solid #444; padding: 5px; }
+            QListWidget { background-color: #181818; border: 1px solid #333; }
+            QListWidget::item:selected { background-color: #0078d7; }
+        """)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+
+        # Bară de titlu proprie
+        bara_titlu = QHBoxLayout()
+        self.lbl_titlu = QLabel("  Playlist IPTV")
+        self.lbl_titlu.setStyleSheet("background-color: #333333; padding: 5px; font-weight: bold;")
+        bara_titlu.addWidget(self.lbl_titlu, stretch=1)
+
+        btn_inchide = QPushButton("✕")
+        btn_inchide.setFixedWidth(28)
+        btn_inchide.setStyleSheet("background-color: #a82424; font-weight: bold; padding: 4px;")
+        btn_inchide.clicked.connect(self.hide)
+        bara_titlu.addWidget(btn_inchide)
+        layout.addLayout(bara_titlu)
+
+        # 1. Selector de Țară / Categorie
+        self.combo_categorii = QComboBox()
+        categorii_unice = sorted(set(c[2] for c in self.canale))
+        self.combo_categorii.addItem(f"Toate categoriile ({len(self.canale)})", "TOATE")
+        for cat in categorii_unice:
+            nr = sum(1 for c in self.canale if c[2] == cat)
+            self.combo_categorii.addItem(f"{cat} ({nr})", cat)
+        self.combo_categorii.currentIndexChanged.connect(self.aplica_filtre)
+        layout.addWidget(self.combo_categorii)
+
+        # 2. Bară de căutare
+        self.cautare = QLineEdit()
+        self.cautare.setPlaceholderText("Caută un canal...")
+        self.cautare.textChanged.connect(self.aplica_filtre)
+        layout.addWidget(self.cautare)
+
+        # 3. Lista de canale
+        self.lista = QListWidget()
+        self.lista.itemDoubleClicked.connect(self.la_dublu_click)
+        layout.addWidget(self.lista)
+
+        # 4. Bară jos cu contor + mâner redimensionare
+        bara_jos = QHBoxLayout()
+        bara_jos.setContentsMargins(0, 0, 0, 0)
+        self.lbl_info = QLabel("")
+        self.lbl_info.setStyleSheet("color: #888888; font-size: 11px;")
+        bara_jos.addWidget(self.lbl_info, stretch=1)
+
+        self.grip = QSizeGrip(self)
+        self.grip.setFixedSize(16, 16)
+        bara_jos.addWidget(self.grip, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
+        layout.addLayout(bara_jos)
+
+        self.aplica_filtre()
+        self.player.installEventFilter(self)
+
+    def aplica_filtre(self):
+        cat_aleasa = self.combo_categorii.currentData()
+        text = self.cautare.text().lower().strip()
+
+        filtrate = []
+        for titlu, link, grup in self.canale:
+            if cat_aleasa != "TOATE" and grup != cat_aleasa:
+                continue
+            if text and text not in titlu.lower():
+                continue
+            filtrate.append((titlu, link, grup))
+
+        self.populeaza(filtrate)
+
+    def populeaza(self, lista_canale):
+        self.lista.clear()
+        for titlu, link_canal, grup in lista_canale:
+            item = QListWidgetItem(titlu)
+            item.setData(Qt.ItemDataRole.UserRole, link_canal)
+            self.lista.addItem(item)
+        self.lbl_info.setText(f" {len(lista_canale)} canale afișate")
+
+    def eventFilter(self, obj, event):
+        if obj == self.player:
+            if event.type() == event.Type.Move:
+                if self.este_lipita and self.offset_lipire is not None:
+                    self.move(self.player.pos() + self.offset_lipire)
+            elif event.type() == event.Type.WindowStateChange:
+                if self.player.isFullScreen():
+                    self._era_vizibila_inainte_de_fs = self.isVisible()
+                    self.hide()
+                else:
+                    if getattr(self, "_era_vizibila_inainte_de_fs", False):
+                        self.show()
+                        if self.este_lipita and self.offset_lipire is not None:
+                            self.move(self.player.pos() + self.offset_lipire)
+        return super().eventFilter(obj, event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.pozitie_drag = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self.pozitie_drag is not None and event.buttons() == Qt.MouseButton.LeftButton:
+            tinta = event.globalPosition().toPoint() - self.pozitie_drag
+            p_geo = self.player.frameGeometry()
+            w_me = self.width()
+
+            nou_x = tinta.x()
+            nou_y = tinta.y()
+            lipit_acum = False
+
+            if abs(nou_x - p_geo.right()) < self.prag_lipire:
+                nou_x = p_geo.right() + 1
+                lipit_acum = True
+            elif abs((nou_x + w_me) - p_geo.left()) < self.prag_lipire:
+                nou_x = p_geo.left() - w_me
+                lipit_acum = True
+
+            if abs(nou_y - p_geo.bottom()) < self.prag_lipire:
+                nou_y = p_geo.bottom() + 1
+                lipit_acum = True
+            elif lipit_acum and abs(nou_y - p_geo.top()) < self.prag_lipire:
+                nou_y = p_geo.top()
+
+            self.move(nou_x, nou_y)
+            self.este_lipita = lipit_acum
+            if self.este_lipita:
+                self.offset_lipire = self.pos() - self.player.pos()
+            else:
+                self.offset_lipire = None
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        self.pozitie_drag = None
+        event.accept()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.este_lipita:
+            self.offset_lipire = self.pos() - self.player.pos()
+
+    def la_dublu_click(self, item):
+        link_canal = item.data(Qt.ItemDataRole.UserRole)
+        self.canal_ales.emit(link_canal)
 
 SETARI_IMPLICITE = {
     "limba": "auto",
@@ -1100,6 +1264,11 @@ class PlayerPersonal(QMainWindow):
         self.timer_cursor.setInterval(2500)
         self.timer_cursor.timeout.connect(self.ascunde_cursor_fs)
 
+        ultimul_pl = self.setari.get("ultimul_playlist_iptv", "")
+        if ultimul_pl and os.path.isfile(ultimul_pl):
+            QTimer.singleShot(300, lambda: self.adauga_in_playlist([ultimul_pl]))
+
+
     def tr(self, key):
         lang = obtine_limba_activa(self.setari)
         return TRADUCERI.get(lang, TRADUCERI["en"]).get(key, key)
@@ -1247,7 +1416,7 @@ class PlayerPersonal(QMainWindow):
         m_des = mb.addMenu(self.tr("m_open"))
         m_des.addAction(self.tr("a_file"), self.deschide_fisiere)
         m_des.addAction(self.tr("a_dir"), self.deschide_folder)
-        m_des.addAction(self.tr("a_playlist"), lambda: self.consola.setVisible(True))
+        m_des.addAction(self.tr("a_playlist"), self.deschide_playlist_iptv)
         m_des.addAction(self.tr("a_url"), self.deschide_url)
         m_des.addSeparator()
         act_iesire = m_des.addAction(self.tr("a_exit"), self.close)
@@ -1587,6 +1756,7 @@ class PlayerPersonal(QMainWindow):
             self.player.volume = self.setari["volum_implicit"]
 
     def parseaza_lista_m3u(self, sursa):
+        import re
         continut = ""
         try:
             if sursa.startswith(("http://", "https://")):
@@ -1606,7 +1776,6 @@ class PlayerPersonal(QMainWindow):
         except Exception:
             return None
 
-        # Orice playlist IPTV valid TREBUIE să înceapă cu #EXTM3U; dacă e HTML sau stream HLS simplu, renunțăm
         if not continut.lstrip().startswith("#EXTM3U"):
             return None
         if "#EXT-X-TARGETDURATION" in continut or "#EXT-X-STREAM-INF" in continut:
@@ -1614,20 +1783,25 @@ class PlayerPersonal(QMainWindow):
 
         canale = []
         nume_curent = None
+        grup_curent = "Altele"
+
         for linie in continut.splitlines():
             linie = linie.strip()
             if not linie:
                 continue
             if linie.startswith("#EXTINF:"):
+                # Extrage group-title="..." dacă există
+                m = re.search(r'group-title="([^"]*)"', linie, re.IGNORECASE)
+                grup_curent = m.group(1).strip() if (m and m.group(1).strip()) else "Altele"
                 nume_curent = linie.split(",", 1)[1].strip() if "," in linie else None
             elif not linie.startswith("#"):
                 if linie.startswith(("http://", "https://")) or os.path.exists(linie):
                     titlu = nume_curent or os.path.basename(linie.split("?")[0]) or linie
-                    canale.append((titlu, linie))
+                    canale.append((titlu, linie, grup_curent))
                 nume_curent = None
+                grup_curent = "Altele"
 
         return canale if len(canale) > 0 else None
-
 
     def adauga_in_playlist(self, fisiere):
         self.salveaza_pozitia_curenta()
@@ -1641,7 +1815,8 @@ class PlayerPersonal(QMainWindow):
                     for titlu, link_canal in canale:
                         elemente_finale.append(link_canal)
                         self.nume_canale[link_canal] = titlu
-                    continue
+                if canale:
+                        self.deschide_fereastra_playlist(canale)
             elemente_finale.append(f)
 
         self.ultimul_playlist = elemente_finale
@@ -1662,6 +1837,75 @@ class PlayerPersonal(QMainWindow):
             self.setWindowTitle(f"{nume} - MMP Player")
             self.dock_titlu.setText(nume)
             self.player.pause = False
+
+    def deschide_playlist_iptv(self):
+        folder_start = self.setari.get("ultimul_folder_iptv", os.path.expanduser("~"))
+        if not os.path.isdir(folder_start):
+            folder_start = os.path.expanduser("~")
+
+        fisiere, _ = QFileDialog.getOpenFileNames(
+            self, "Alege Playlist IPTV", folder_start, "Playlist IPTV (*.m3u *.m3u8);;Toate fișierele (*)"
+        )
+        if fisiere:
+            self.setari["ultimul_folder_iptv"] = os.path.dirname(fisiere[0])
+            self.salveaza_setari()
+            self.adauga_in_playlist(fisiere)
+
+    def reda_canal_iptv(self, raw_link):
+        custom_referer = ""
+        custom_ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+
+        if "|" in raw_link:
+            parts = raw_link.split("|")
+            link = parts[0].strip()
+            for p in parts[1:]:
+                if p.lower().startswith("referer="):
+                    custom_referer = p.split("=", 1)[1].strip()
+                elif p.lower().startswith("user-agent="):
+                    custom_ua = p.split("=", 1)[1].strip()
+        else:
+            link = raw_link.strip()
+
+        if not custom_referer:
+            parsed = urlparse(link)
+            if parsed.scheme and parsed.netloc:
+                custom_referer = f"{parsed.scheme}://{parsed.netloc}/"
+
+        self.player.referrer = custom_referer
+        self.player.user_agent = custom_ua
+        self.player.pause = False
+        self.oprit_manual = False
+        self.player.play(link)
+
+    def adauga_in_playlist(self, fisiere):
+        toate_canalele_iptv = []
+
+        for f in fisiere:
+            if ".m3u" in f.lower():
+                canale = self.parseaza_lista_m3u(f)
+                if canale:
+                    toate_canalele_iptv.extend(canale)
+                    # Salvăm calea ultimului playlist valid deschis
+                    self.setari["ultimul_playlist_iptv"] = f
+                    self.salveaza_setari()
+
+        if toate_canalele_iptv:
+            if hasattr(self, "consola"):
+                self.consola.hide()
+
+            if hasattr(self, "fereastra_iptv") and self.fereastra_iptv:
+                self.fereastra_iptv.close()
+
+            self.fereastra_iptv = FereastraPlaylistIPTV(toate_canalele_iptv, self)
+            self.fereastra_iptv.canal_ales.connect(self.reda_canal_iptv)
+
+            p_geo = self.frameGeometry()
+            self.fereastra_iptv.move(p_geo.right() + 1, p_geo.top())
+            self.fereastra_iptv.este_lipita = True
+            self.fereastra_iptv.offset_lipire = self.fereastra_iptv.pos() - self.pos()
+
+            self.fereastra_iptv.show()
+            return
 
     def deschide_fisiere(self):
         fisiere, _ = QFileDialog.getOpenFileNames(
