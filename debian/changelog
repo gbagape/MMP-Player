@@ -1,5 +1,5 @@
-mmp-player (1.2-2~resolute1) resolute; urgency=medium
+mmp-player (1.2-3~resolute1) resolute; urgency=medium
 
-  * Suport link-uri m3u8/IPTV, selector rezolutie stream si afisare nume canal, afisare lista canal, deschidere playlist fara fereastra plutitoare
+  * Reparare redare mpv, iptv, ascundere fereastră playlist iptv la Drag & Drop film
 
- -- gbagape <gbagape@gmail.com>  Wed, 02 Dec 2026 21:49:19 +0200
+ -- gbagape <gbagape@gmail.com>  Thu, 03 Dec 2026 03:14:35 +0200
