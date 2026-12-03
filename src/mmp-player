@@ -1227,11 +1227,12 @@ class PlayerPersonal(QMainWindow):
             cache="yes",
             demuxer_max_bytes="150M",
             demuxer_max_back_bytes="75M",
-            demuxer_lavf_o="protocol_whitelist=[file,http,https,tcp,tls,crypto,hls],reconnect=1,reconnect_streamed=1,reconnect_delay_max=5",
+            # demuxer_lavf_o="protocol_whitelist=[file,http,https,tcp,tls,crypto,hls],reconnect=1,reconnect_streamed=1,reconnect_delay_max=5",
             sub_auto=self.setari["sub_auto"], sub_file_paths="Subs:Subtitles:subtitles",
             sub_codepage=self.setari["sub_codare"], sub_font_size=self.setari["sub_marime"],
             sub_color=self.setari["sub_culoare"], sub_pos=self.setari["sub_pozitie"],
-            save_position_on_quit=self.setari["memoreaza_pozitia"], volume=self.setari["volum_implicit"]
+            save_position_on_quit=self.setari["memoreaza_pozitia"], volume=self.setari["volum_implicit"],
+            log_handler=print, msg_level="all=v"
         )
         self.aplica_stil_subtitrare()  # <--- ADAUGĂ ACEASTĂ LINIE
         self.move(180, 60)
@@ -1879,6 +1880,7 @@ class PlayerPersonal(QMainWindow):
 
     def adauga_in_playlist(self, fisiere):
         toate_canalele_iptv = []
+        fisiere_normale = []
 
         for f in fisiere:
             if ".m3u" in f.lower():
@@ -1888,6 +1890,8 @@ class PlayerPersonal(QMainWindow):
                     # Salvăm calea ultimului playlist valid deschis
                     self.setari["ultimul_playlist_iptv"] = f
                     self.salveaza_setari()
+            else:
+                fisiere_normale.append(f)
 
         if toate_canalele_iptv:
             if hasattr(self, "consola"):
@@ -1907,10 +1911,21 @@ class PlayerPersonal(QMainWindow):
             self.fereastra_iptv.show()
             return
 
+        if fisiere_normale:
+            # Ascundem fereastra IPTV dacă este deschisă
+            if hasattr(self, "fereastra_iptv") and self.fereastra_iptv:
+                self.fereastra_iptv.hide()  # sau .close() dacă vrei să o închizi complet
+
+            self.player.pause = False
+            self.oprit_manual = False
+            self.player.play(fisiere_normale[0])
+            for extra in fisiere_normale[1:]:
+                self.player.playlist_append(extra)
+
     def deschide_fisiere(self):
         fisiere, _ = QFileDialog.getOpenFileNames(
             self, "Alege fisier(e)", self.setari["folder_implicit"],
-            "Media & Playlist (*.mp4 *.mkv *.avi *.mov *.webm *.flv *.wmv *.ogv *.mp3 *.ogg *.oga *.opus *.flac *.mid *.midi *.wav *.m3u *.m3u8);;Toate (*)"
+            "Media & Playlist (*.mp4 *.mkv *.avi *.mov *.webm *.flv *.wmv *.ogv *.mp3 *.ogg *.oga *.opus *.flac *.mid *.midi *.wav *.m4a *.m3u *.m3u8);;Toate (*)"
         )
         if fisiere:
             self.adauga_in_playlist(fisiere)
@@ -2175,7 +2190,7 @@ class PlayerPersonal(QMainWindow):
         urls = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
         ext_media = (
             ".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".ogv",
-            ".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".mid", ".midi"
+            ".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".mid", ".midi", ".m3u", ".m3u8",
         )
         ext_sub = (".srt", ".sub", ".ass", ".vtt")
 
