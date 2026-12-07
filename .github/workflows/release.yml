@@ -1,0 +1,132 @@
+name: Build & Release MMP Player
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  # ==========================================================
+  # JOB 1: Toate pachetele Linux (.deb, .rpm, .tar.zst, .txz, Void, Nix, Gentoo, AppImage)
+  # ==========================================================
+  build-linux:
+    name: Build Linux Packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descarcă codul sursă
+        uses: actions/checkout@v4
+
+      - name: Instalează uneltele de împachetare Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev rpm zstd xz-utils tar gzip fuse libfuse2 libmpv-dev libmpv2 python3-pyqt6 python3-mpv
+
+      - name: Rulează scripturile tale din packaging/
+        run: |
+          chmod +x packaging/*.sh
+          # Rulăm scripturile tale de împachetare (ignorăm eroarea dacă unul din utilitarele exotice lipsește pe Ubuntu)
+          ./packaging/build_packages.sh || true
+          ./packaging/build_all_formats.sh || true
+          ./packaging/adauga_gentoo_void_nix.sh || true
+          ./packaging/genereaza_appimage_si_sha256.sh || true
+
+          # Colectăm toate pachetele rezultate într-un folder curat dist_release/
+          mkdir -p dist_release
+          find . -maxdepth 3 -type f \( \
+            -name "*.deb" -o \
+            -name "*.rpm" -o \
+            -name "*.tar.zst" -o \
+            -name "*.txz" -o \
+            -name "*.tar.gz" -o \
+            -name "*.xbps" -o \
+            -name "*.ebuild" -o \
+            -name "*.apk" -o \
+            -name "*.nix" -o \
+            -name "*.AppImage" -o \
+            -name "*.sha256" \
+          \) ! -path "./.git/*" -exec cp {} dist_release/ \;
+
+      - name: Încarcă pachetele Linux în GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist_release/*
+          fail_on_unmatched_files: false
+
+  # ==========================================================
+  # JOB 2: Windows (.exe cu packaging/windows/libmpv-2.dll)
+  # ==========================================================
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - name: Descarcă codul sursă
+        uses: actions/checkout@v4
+
+      - name: Instalează Python 3.11 și dependențele
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Compilează MMP-Player-windows.exe
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install PyQt6 python-mpv pyinstaller
+          Copy-Item "src/mmp-player" "src/mmp_player.py"
+
+          $iconArg = @()
+          if (Test-Path "assets/mmp-player.png") {
+            $iconArg = @("--icon", "assets/mmp-player.png", "--add-data", "assets/mmp-player.png;.")
+          }
+
+          pyinstaller --noconfirm --onefile --windowed `
+            --add-binary "packaging/windows/libmpv-2.dll;." `
+            @iconArg `
+            --name "MMP-Player-windows" `
+            src/mmp_player.py
+
+      - name: Încarcă Windows EXE în GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/MMP-Player-windows.exe
+
+  # ==========================================================
+  # JOB 3: macOS (.zip cu libmpv.dylib)
+  # ==========================================================
+  build-macos:
+    name: Build macOS App
+    runs-on: macos-latest
+    steps:
+      - name: Descarcă codul sursă
+        uses: actions/checkout@v4
+
+      - name: Instalează Python 3.11 și mpv
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Compilează MMP-Player-macos.zip
+        run: |
+          brew update
+          brew install mpv
+          python -m pip install --upgrade pip
+          pip install PyQt6 python-mpv pyinstaller
+          cp src/mmp-player src/mmp_player.py
+
+          MPV_LIB=$(find /opt/homebrew/lib /usr/local/lib -name "libmpv.dylib" 2>/dev/null | head -n 1)
+          pyinstaller --noconfirm --onefile --windowed \
+            --add-binary "$MPV_LIB:." \
+            --name "MMP-Player-macos" \
+            src/mmp_player.py
+
+          cd dist
+          zip -r MMP-Player-macos.zip MMP-Player-macos.app
+
+      - name: Încarcă macOS ZIP în GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/MMP-Player-macos.zip
+

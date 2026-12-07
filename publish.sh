@@ -16,7 +16,7 @@ EMAIL="gbagape""@""gmail.com"
 cd /home/gbagape/MMP-Player-1.0
 
 echo "=== 1. Actualizare versiune la $VER in cod, README si sistem ==="
-sed -i -E "s/MMP Player [0-9]+\.[0-9]+/MMP Player $VER/g; s/v[0-9]+\.[0-9]+/v$VER/g; s/ver = \"[0-9]+\.[0-9]+ \(local\)\"/ver = \"$VER (local)\"/g" src/mmp-player
+sed -i -E "s/MMP Player [0-9]+\.[0-9]+/MMP Player $VER/g; s/v[0-9]+\.[0-9]+/v$VER/g; s/ver = \"[0-9]+\.[0-9]+ \(local\)\"/ver = \"$VER (local)\"/g; s/VERSIUNE_MMP = \"[0-9.]+\"/VERSIUNE_MMP = \"$VER\"/g" src/mmp-player
 sed -i -E "s/VER=\"[0-9]+\.[0-9]+\"/VER=\"$VER\"/g; s/mmp-player-[0-9]+\.[0-9]+/mmp-player-$VER/g; s/MMP-Player-[0-9]+\.[0-9]+/MMP-Player-$VER/g" packaging/*.sh
 
 for f in README.md README_en.md README_ro.md; do

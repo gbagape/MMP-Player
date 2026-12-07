@@ -2,7 +2,7 @@
 set -e
 
 APP="mmp-player"
-VER="1.2"
+VER="1.3"
 OUT="dist"
 mkdir -p "$OUT"
 

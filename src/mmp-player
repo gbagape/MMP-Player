@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# MMP Player (Multimedia Player)
+# MMP Player (Multimedia Personal Player)
 # Copyright (C) 2026 MMP Player Contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Acest program este software liber; îl puteți redistribui și/sau modifica
 # sub termenii Licenței Publice Generale GNU (GPL v3), publicată de Free Software Foundation.
 
-import sys, os, json, locale, subprocess, mpv
+import sys, os, json, locale, subprocess
+if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+    os.environ["PATH"] = sys._MEIPASS + os.pathsep + os.environ.get("PATH", "")
+    os.environ["LD_LIBRARY_PATH"] = sys._MEIPASS + os.pathsep + os.environ.get("LD_LIBRARY_PATH", "")
+import mpv
+
 from datetime import datetime
 from urllib.parse import urlparse
 from PyQt6.QtWidgets import (
@@ -282,7 +287,7 @@ TRADUCERI = {
         "dlg_url_title": "Deschide URL", "dlg_url_lbl": "Lipește link-ul video:",
         "dlg_files_title": "Alege fișier(e)", "dlg_dir_title": "Alege folderul",
         "dlg_sub_title": "Alege subtitrarea", "about_title": "Despre MMP Player",
-        "about_text": "MMP Player (Multimedia Player) v1.2\n\nPlayer multimedia bazat pe PyQt6 și libmpv.\nLicență: GNU General Public License v1.2 (GPL-3.0-or-later)\n\nAcest program este software liber și vine FĂRĂ NICIO GARANȚIE.",
+        "about_text": "MMP Player (Multimedia Personal Player) v\n\nPlayer multimedia bazat pe PyQt6 și libmpv.\nLicență: GNU General Public License v (GPL-3.0-or-later)\n\nAcest program este software liber și vine FĂRĂ NICIO GARANȚIE.",
         "btn_license": "📜 Licență GPL v3",
         "lic_win_title": "Licență GNU GPL v3 - MMP Player",
         "osd_vol": "Volum: {vol}%", "osd_mute_on": "Mut: Pornit", "osd_mute_off": "Mut: Oprit",
@@ -821,9 +826,13 @@ class FereastraPreferinte(QDialog):
         self.btn_folder.clicked.connect(self.alege_folder)
         self.chk_mem = QCheckBox(tr_p("chk_mem"))
         self.chk_mem.setChecked(bool(self.setari.get("memoreaza_pozitia", True)))
+        self.chk_auto_upd = QCheckBox(tr_p("chk_auto_upd"))
+        self.chk_auto_upd.setChecked(bool(self.setari.get("auto_update", True)))
+
         f0.addRow(tr_p("lbl_engine"), QLabel(tr_p("val_engine")))
         f0.addRow(tr_p("lbl_def_dir"), self.btn_folder)
         f0.addRow("", self.chk_mem)
+        f0.addRow("", self.chk_auto_upd)
         self.pagini.addWidget(p0)
 
         # Pagina 1: Video
@@ -1116,6 +1125,7 @@ class FereastraPreferinte(QDialog):
         self.setari["sub_ass_force"] = self.chk_sub_ass.isChecked()
         self.setari["volum_implicit"] = self.spin_vol.value()
         self.setari["memoreaza_pozitia"] = self.chk_mem.isChecked()
+        self.setari["auto_update"] = self.chk_auto_upd.isChecked()
 
     def aplica_doar(self):
         self.colecteaza_setari()
@@ -1187,6 +1197,338 @@ class ConsolaPlutitoare(QWidget):
         }
         self.w_clasic.setStyleSheet(stiluri.get(mod, stiluri["dark"]))
 
+import re
+import platform
+import tempfile
+import urllib.request
+from PyQt6.QtCore import QThread
+from PyQt6.QtWidgets import QProgressDialog
+
+# --- CONFIGURARE AUTO-UPDATE ---
+VERSIUNE_MMP = ""
+REPO_MMP = "gbagape/MMP-Player"
+
+TRADUCERI["ro"].update({
+    "a_check_update": "🔄 Verifică actualizări...",
+    "upd_title": "Actualizare MMP Player",
+    "upd_avail": "O versiune nouă (<b>{ver}</b>) este disponibilă pe GitHub!<br>Versiunea ta curentă: <b>{cur}</b>.<br><br>Dorești să o descarci și să o instalezi acum?",
+    "upd_latest": "Folosești deja ultima versiune de MMP Player ({cur}).",
+    "upd_err": "Nu s-a putut verifica actualizarea:\n{err}",
+    "upd_dl": "Se descarcă actualizarea...",
+    "upd_cancel": "Anulează",
+    "upd_src_done": "Rulezi MMP Player direct din codul sursă (script Python).\n\nFișierul nou a fost descărcat în:\n{path}"
+})
+
+TRADUCERI["en"].update({
+    "a_check_update": "🔄 Check for updates...",
+    "upd_title": "MMP Player Update",
+    "upd_avail": "A new version (<b>{ver}</b>) is available on GitHub!<br>Your current version: <b>{cur}</b>.<br><br>Do you want to download and install it now?",
+    "upd_latest": "You are already using the latest version of MMP Player ({cur}).",
+    "upd_err": "Could not check for updates:\n{err}",
+    "upd_dl": "Downloading update...",
+    "upd_cancel": "Cancel",
+    "upd_src_done": "You are running MMP Player directly from source (Python script).\n\nThe new file was downloaded to:\n{path}"
+})
+
+def _parseaza_versiune(v_str):
+    numere = [int(x) for x in re.findall(r"\d+", str(v_str))]
+    return tuple(numere) if numere else (0,)
+
+def _detecteaza_extensie_linux():
+    """Returnează extensia preferată pentru distribuția Linux curentă."""
+    # Dacă rulează deja dintr-un AppImage, actualizăm tot cu AppImage
+    if os.environ.get("APPIMAGE"):
+        return ".appimage"
+
+    os_info = ""
+    if os.path.isfile("/etc/os-release"):
+        try:
+            with open("/etc/os-release", "r", encoding="utf-8") as f:
+                os_info = f.read().lower()
+        except Exception:
+            pass
+
+    if any(d in os_info for d in ["debian", "ubuntu", "linuxmint", "pop", "kali", "mx"]):
+        return ".deb"
+    if any(d in os_info for d in ["fedora", "rhel", "centos", "almalinux", "rocky", "opensuse", "suse"]):
+        return ".rpm"
+    if any(d in os_info for d in ["arch", "manjaro", "endeavouros", "garuda"]):
+        return ".tar.zst"
+    if "void" in os_info:
+        return ".xbps"
+    if "slackware" in os_info:
+        return ".txz"
+    return ".appimage"
+
+
+class WorkerVerificareUpdate(QThread):
+    update_gasit = pyqtSignal(dict)
+    fara_update = pyqtSignal(str)
+    eroare_update = pyqtSignal(str)
+
+    def __init__(self, manual=False):
+        super().__init__()
+        self.manual = manual
+
+    def run(self):
+        domeniu_api = "api." + "github.com"
+        url_api = f"https://{domeniu_api}/repos/{REPO_MMP}/releases/latest"
+        sistem = platform.system().lower()
+
+        try:
+            req = urllib.request.Request(url_api, headers={"User-Agent": "MMP-Player-Updater"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                date = json.loads(resp.read().decode("utf-8"))
+
+            tag_nou = date.get("tag_name", "").strip()
+            if not tag_nou:
+                return
+
+            if _parseaza_versiune(tag_nou) > _parseaza_versiune(VERSIUNE_MMP):
+                assets = date.get("assets", [])
+                asset_ales = None
+
+                if sistem == "windows":
+                    for a in assets:
+                        if "windows" in a["name"].lower() or a["name"].lower().endswith(".exe"):
+                            asset_ales = a
+                            break
+                elif sistem == "darwin":
+                    for a in assets:
+                        if "macos" in a["name"].lower() or a["name"].lower().endswith(".dmg"):
+                            asset_ales = a
+                            break
+                else:
+                    # Linux: căutăm întâi pachetul nativ al distribuției (.deb, .rpm, .tar.zst etc.)
+                    ext_preferata = _detecteaza_extensie_linux()
+                    for a in assets:
+                        if a["name"].lower().endswith(ext_preferata):
+                            asset_ales = a
+                            break
+                    # Fallback 1: AppImage universal
+                    if not asset_ales:
+                        for a in assets:
+                            if a["name"].lower().endswith(".appimage"):
+                                asset_ales = a
+                                break
+                    # Fallback 2: arhivă generică tar.gz
+                    if not asset_ales:
+                        for a in assets:
+                            if a["name"].lower().endswith(".tar.gz"):
+                                asset_ales = a
+                                break
+
+                if not asset_ales and assets:
+                    asset_ales = assets[0]
+
+                dl_url = asset_ales["browser_download_url"] if asset_ales else date.get("zipball_url")
+                nume_fisier = asset_ales["name"] if asset_ales else f"MMP-Player-{tag_nou}.zip"
+
+                self.update_gasit.emit({
+                    "versiune": tag_nou,
+                    "url": dl_url,
+                    "nume_fisier": nume_fisier,
+                    "note": date.get("body", "")
+                })
+            elif self.manual:
+                self.fara_update.emit(VERSIUNE_MMP)
+
+        except Exception as e:
+            if self.manual:
+                self.eroare_update.emit(str(e))
+
+class WorkerDescarcareUpdate(QThread):
+    progres = pyqtSignal(int)
+    finalizat = pyqtSignal(str)
+    eroare = pyqtSignal(str)
+
+    def __init__(self, url, nume_fisier):
+        super().__init__()
+        self.url = url
+        self.nume_fisier = nume_fisier
+        self.anulat = False
+
+    def run(self):
+        try:
+            cale_dest = os.path.join(tempfile.gettempdir(), self.nume_fisier)
+            req = urllib.request.Request(self.url, headers={"User-Agent": "MMP-Player-Updater"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                total = int(resp.headers.get("Content-Length", 0))
+                descarcat = 0
+                with open(cale_dest, "wb") as f:
+                    while True:
+                        if self.anulat:
+                            return
+                        chunk = resp.read(16384)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        descarcat += len(chunk)
+                        if total > 0:
+                            self.progres.emit(int((descarcat / total) * 100))
+            self.finalizat.emit(cale_dest)
+        except Exception as e:
+            self.eroare.emit(str(e))
+
+class WorkerDescarcareUpdate(QThread):
+    """Descarcă noul executabil/installer și emite progresul în procente."""
+    progres = pyqtSignal(int)
+    finalizat = pyqtSignal(str)
+    eroare = pyqtSignal(str)
+
+    def __init__(self, url, nume_fisier):
+        super().__init__()
+        self.url = url
+        self.nume_fisier = nume_fisier
+        self.anulat = False
+
+    def run(self):
+        try:
+            cale_destinatie = os.path.join(tempfile.gettempdir(), self.nume_fisier)
+            with requests.get(self.url, stream=True, timeout=30) as r:
+                r.raise_for_status()
+                dimensiune_totala = int(r.headers.get("content-length", 0))
+                descarcat = 0
+
+                with open(cale_destinatie, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=16384):
+                        if self.anulat:
+                            return
+                        if chunk:
+                            f.write(chunk)
+                            descarcat += len(chunk)
+                            if dimensiune_totala > 0:
+                                procent = int((descarcat / dimensiune_totala) * 100)
+                                self.progres.emit(procent)
+
+            self.finalizat.emit(cale_destinatie)
+        except Exception as e:
+            self.eroare.emit(str(e))
+
+
+class ManagerUpdate:
+    """Clasă principală care leagă verificarea, fereastra de dialog și aplicarea update-ului."""
+    def __init__(self, parinte_widget):
+        self.parinte = parinte_widget
+        self.worker_verificare = None
+        self.worker_descarcare = None
+        self.dialog_progres = None
+
+    def verifica_la_pornire(self):
+        self.worker_verificare = WorkerVerificareUpdate()
+        self.worker_verificare.update_gasit.connect(self._intreaba_utilizatorul)
+        self.worker_verificare.start()
+
+    def _intreaba_utilizatorul(self, info):
+        msg = QMessageBox(self.parinte)
+        msg.setWindowTitle("Actualizare disponibilă - MMP Player")
+        msg.setIcon(QMessageBox.Icon.Information)
+        msg.setText(f"O versiune nouă (<b>v{info['versiune']}</b>) este disponibilă!<br>"
+                    f"Versiunea ta curentă este <b>v{VERSIUNE_CURENTA}</b>.")
+        msg.setInformativeText(f"Noutăți:\n{info['note'][:300]}")
+        msg.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        msg.button(QMessageBox.StandardButton.Yes).setText("Actualizează acum")
+        msg.button(QMessageBox.StandardButton.No).setText("Mai târziu")
+        msg.setStyleSheet("QMessageBox { background-color: #1e1e1e; color: #ffffff; }"
+                          "QLabel { color: #ffffff; }"
+                          "QPushButton { background-color: #2d2d2d; color: #ffffff; padding: 6px 14px; border: 1px solid #444; }")
+
+        if msg.exec() == QMessageBox.StandardButton.Yes:
+            self._porneste_descarcarea(info)
+
+    def _porneste_descarcarea(self, info):
+        self.dialog_progres = QProgressDialog("Se descarcă actualizarea...", "Anulează", 0, 100, self.parinte)
+        self.dialog_progres.setWindowTitle("Actualizare MMP Player")
+        self.dialog_progres.setWindowModality(Qt.WindowModality.WindowModal)
+        self.dialog_progres.setStyleSheet("background-color: #1e1e1e; color: #ffffff;")
+        self.dialog_progres.show()
+
+        self.worker_descarcare = WorkerDescarcareUpdate(info["url"], info["nume_fisier"])
+        self.worker_descarcare.progres.connect(self.dialog_progres.setValue)
+        self.worker_descarcare.finalizat.connect(self._aplica_update)
+        self.worker_descarcare.eroare.connect(self._eroare_descarcare)
+        self.dialog_progres.canceled.connect(self._anuleaza_descarcarea)
+        self.worker_descarcare.start()
+
+    def _anuleaza_descarcarea(self):
+        if self.worker_descarcare:
+            self.worker_descarcare.anulat = True
+
+    def _eroare_descarcare(self, mesaj):
+        self.dialog_progres.close()
+        QMessageBox.warning(self.parinte, "Eroare actualizare", f"Descărcarea a eșuat:\n{mesaj}")
+
+    def _aplica_update(self, cale_fisier_nou):
+        self.dialog_progres.close()
+
+        # Dacă rulezi direct din sursă (.py) în timpul dezvoltării
+        if not getattr(sys, 'frozen', False):
+            QMessageBox.information(self.parinte, "Mod Dezvoltare",
+                                    f"Fișierul a fost descărcat cu succes în:\n{cale_fisier_nou}")
+            return
+
+        executabil_curent = sys.executable
+        sistem = platform.system().lower()
+        nume_mic = cale_fisier_nou.lower()
+
+        # Caz 1: Fișierul descărcat este un installer (ex: Setup.exe, .deb, .dmg)
+        if any(ext in nume_mic for ext in ["setup", ".msi", ".deb", ".rpm", ".dmg"]):
+            if sistem == "windows":
+                subprocess.Popen([cale_fisier_nou], shell=True)
+            elif sistem == "darwin":
+                subprocess.Popen(["open", cale_fisier_nou])
+            else:
+                subprocess.Popen(["xdg-open", cale_fisier_nou])
+            sys.exit(0)
+
+        # Caz 2: Executabil portabil (PyInstaller --onefile / AppImage)
+        if sistem == "windows":
+            bat_path = os.path.join(tempfile.gettempdir(), "mmp_update.bat")
+            with open(bat_path, "w") as bat:
+                bat.write(f"""@echo off
+timeout /t 2 /nobreak > NUL
+move /y "{cale_fisier_nou}" "{executabil_curent}"
+start "" "{executabil_curent}"
+del "%~f0"
+""")
+            subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=subprocess.CREATE_NO_WINDOW)
+            sys.exit(0)
+
+        elif sistem in ["linux", "darwin"]:
+            os.chmod(cale_fisier_nou, 0o755)
+            backup = executabil_curent + ".old"
+            if os.path.exists(backup):
+                os.remove(backup)
+            os.rename(executabil_curent, backup)
+            os.rename(cale_fisier_nou, executabil_curent)
+            subprocess.Popen([executabil_curent])
+            sys.exit(0)
+SETARI_IMPLICITE["auto_update"] = True
+
+TRADUCERI["ro"].update({
+    "chk_auto_upd" == "Verifică automat actualizările la pornire"
+    "a_check_update": "🔄 Verifică actualizări...",
+    "upd_title": "Actualizare MMP Player",
+    "upd_avail": "O versiune nouă (<b>{ver}</b>) este disponibilă pe GitHub!<br>Versiunea ta curentă: <b>{cur}</b>.<br><br>Dorești să o descarci și să o instalezi acum?",
+    "upd_latest": "Folosești deja ultima versiune de MMP Player ({cur}).",
+    "upd_err": "Nu s-a putut verifica actualizarea:\n{err}",
+    "upd_dl": "Se descarcă actualizarea...",
+    "upd_cancel": "Anulează",
+    "upd_src_done": "Rulezi MMP Player direct din codul sursă (script Python).\n\nFișierul nou a fost descărcat în:\n{path}"
+})
+
+TRADUCERI["en"].update({
+    "chk_auto_upd" == "Automatically check for updates on startup"
+    "a_check_update": "🔄 Check for updates...",
+    "upd_title": "MMP Player Update",
+    "upd_avail": "A new version (<b>{ver}</b>) is available on GitHub!<br>Your current version: <b>{cur}</b>.<br><br>Do you want to download and install it now?",
+    "upd_latest": "You are already using the latest version of MMP Player ({cur}).",
+    "upd_err": "Could not check for updates:\n{err}",
+    "upd_dl": "Downloading update...",
+    "upd_cancel": "Cancel",
+    "upd_src_done": "You are running MMP Player directly from source (Python script).\n\nThe new file was downloaded to:\n{path}"
+})
+
 class PlayerPersonal(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -1215,6 +1557,8 @@ class PlayerPersonal(QMainWindow):
         self.setCentralWidget(self.video_frame)
         locale.setlocale(locale.LC_NUMERIC, "C")
         self.video_frame.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        if self.setari.get("auto_update", True):
+            QTimer.singleShot(2500, lambda: self.verifica_actualizari(manual=False))
 
         self.player = mpv.MPV(
             wid=str(int(self.video_frame.winId())), keep_open="yes",
@@ -1501,6 +1845,8 @@ class PlayerPersonal(QMainWindow):
         # 8. AJUTOR (Help)
         m_hlp = mb.addMenu(self.tr("m_help"))
         m_hlp.addAction(self.tr("a_about"), self.arata_despre)
+        m_hlp.addAction(self.tr("a_check_update"), lambda: self.verifica_actualizari(manual=True))
+
 
         # BARA DE UNELTE (TOOLBAR) CU ICONITE REALE DE SISTEM
         self.tb = QToolBar("Unelte MMP Player")
@@ -1531,7 +1877,7 @@ class PlayerPersonal(QMainWindow):
             self.tb.addAction(act)
 
     def arata_despre(self):
-        ver = "1.2 (local)"
+        ver = " (local)"
         for cmd in (
             ["dpkg-query", "-W", "-f=${Version}", "mmp-player"],
             ["rpm", "-q", "--qf", "%{VERSION}", "mmp-player"],
@@ -1634,6 +1980,77 @@ class PlayerPersonal(QMainWindow):
                 if bitrate:
                     eticheta += f" ({int(bitrate // 1000)} kbps)"
                 optiuni.append((eticheta, vid_id))
+    def _tr_upd(self, cheie):
+        limba = obtine_limba_activa(getattr(self, "setari", {}))
+        return TRADUCERI.get(limba, TRADUCERI["en"]).get(cheie, cheie)
+
+    def verifica_actualizari(self, manual=False):
+        self._upd_worker = WorkerVerificareUpdate(manual=manual)
+        self._upd_worker.update_gasit.connect(self._on_update_gasit)
+        self._upd_worker.fara_update.connect(
+            lambda cur: QMessageBox.information(self, self._tr_upd("upd_title"), self._tr_upd("upd_latest").format(cur=cur))
+        )
+        self._upd_worker.eroare_update.connect(
+            lambda err: QMessageBox.warning(self, self._tr_upd("upd_title"), self._tr_upd("upd_err").format(err=err))
+        )
+        self._upd_worker.start()
+
+    def _on_update_gasit(self, info):
+        mesaj = self._tr_upd("upd_avail").format(ver=info["versiune"], cur=VERSIUNE_MMP)
+        if info.get("note"):
+            mesaj += f"<br><br><i>{info['note'][:250]}</i>"
+
+        raspuns = QMessageBox.question(
+            self, self._tr_upd("upd_title"), mesaj,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if raspuns == QMessageBox.StandardButton.Yes:
+            self._porneste_descarcare_update(info)
+
+    def _porneste_descarcare_update(self, info):
+        self._dlg_upd = QProgressDialog(self._tr_upd("upd_dl"), self._tr_upd("upd_cancel"), 0, 100, self)
+        self._dlg_upd.setWindowTitle(self._tr_upd("upd_title"))
+        self._dlg_upd.setWindowModality(Qt.WindowModality.WindowModal)
+        self._dlg_upd.show()
+
+        self._dl_worker = WorkerDescarcareUpdate(info["url"], info["nume_fisier"])
+        self._dl_worker.progres.connect(self._dlg_upd.setValue)
+        self._dl_worker.finalizat.connect(self._aplica_update_fisier)
+        self._dl_worker.eroare.connect(lambda e: (self._dlg_upd.close(), QMessageBox.warning(self, self._tr_upd("upd_title"), str(e))))
+        self._dlg_upd.canceled.connect(lambda: setattr(self._dl_worker, "anulat", True))
+        self._dl_worker.start()
+
+    def _aplica_update_fisier(self, cale_noua):
+        self._dlg_upd.close()
+        sistem = platform.system().lower()
+        nume_mic = cale_noua.lower()
+
+        if not getattr(sys, "frozen", False):
+            QMessageBox.information(self, self._tr_upd("upd_title"), self._tr_upd("upd_src_done").format(path=cale_noua))
+            return
+
+        if any(ext in nume_mic for ext in [".deb", ".rpm", "setup", ".msi", ".dmg", ".zip"]):
+            if sistem == "windows":
+                subprocess.Popen([cale_noua], shell=True)
+            elif sistem == "darwin":
+                subprocess.Popen(["open", cale_noua])
+            else:
+                subprocess.Popen(["xdg-open", cale_noua])
+            QApplication.quit()
+            return
+
+        exe_curent = sys.executable
+        if sistem == "windows":
+            bat = os.path.join(tempfile.gettempdir(), "mmp_upd.bat")
+            with open(bat, "w") as f:
+                f.write(f'@echo off\ntimeout /t 2 /nobreak > NUL\nmove /y "{cale_noua}" "{exe_curent}"\nstart "" "{exe_curent}"\ndel "%~f0"\n')
+            subprocess.Popen(["cmd.exe", "/c", bat], creationflags=subprocess.CREATE_NO_WINDOW)
+            QApplication.quit()
+        else:
+            os.chmod(cale_noua, 0o755)
+            os.replace(cale_noua, exe_curent)
+            subprocess.Popen([exe_curent])
+            QApplication.quit()
 
         if len(optiuni) <= 1:
             QMessageBox.information(
@@ -2244,6 +2661,74 @@ class PlayerPersonal(QMainWindow):
         self.consola.close()
         self.player.terminate()
         event.accept()
+
+    def verifica_actualizari(self, manual=False):
+        self._upd_worker = WorkerVerificareUpdate(manual=manual)
+        self._upd_worker.update_gasit.connect(self._on_update_gasit)
+        self._upd_worker.fara_update.connect(
+            lambda cur: QMessageBox.information(self, self.tr("upd_title"), self.tr("upd_latest").format(cur=cur))
+        )
+        self._upd_worker.eroare_update.connect(
+            lambda err: QMessageBox.warning(self, self.tr("upd_title"), self.tr("upd_err").format(err=err))
+        )
+        self._upd_worker.start()
+
+    def _on_update_gasit(self, info):
+        mesaj = self.tr("upd_avail").format(ver=info["versiune"], cur=VERSIUNE_MMP)
+        if info.get("note"):
+            mesaj += f"<br><br><i>{info['note'][:250]}</i>"
+
+        raspuns = QMessageBox.question(
+            self, self.tr("upd_title"), mesaj,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if raspuns == QMessageBox.StandardButton.Yes:
+            self._porneste_descarcare_update(info)
+
+    def _porneste_descarcare_update(self, info):
+        self._dlg_upd = QProgressDialog(self.tr("upd_dl"), self.tr("upd_cancel"), 0, 100, self)
+        self._dlg_upd.setWindowTitle(self.tr("upd_title"))
+        self._dlg_upd.setWindowModality(Qt.WindowModality.WindowModal)
+        self._dlg_upd.show()
+
+        self._dl_worker = WorkerDescarcareUpdate(info["url"], info["nume_fisier"])
+        self._dl_worker.progres.connect(self._dlg_upd.setValue)
+        self._dl_worker.finalizat.connect(self._aplica_update_fisier)
+        self._dl_worker.eroare.connect(lambda e: (self._dlg_upd.close(), QMessageBox.warning(self, self.tr("upd_title"), str(e))))
+        self._dlg_upd.canceled.connect(lambda: setattr(self._dl_worker, "anulat", True))
+        self._dl_worker.start()
+
+    def _aplica_update_fisier(self, cale_noua):
+        self._dlg_upd.close()
+        sistem = platform.system().lower()
+        nume_mic = cale_noua.lower()
+
+        if not getattr(sys, "frozen", False):
+            QMessageBox.information(self, self.tr("upd_title"), self.tr("upd_src_done").format(path=cale_noua))
+            return
+
+        if any(ext in nume_mic for ext in [".deb", ".rpm", "setup", ".msi", ".dmg", ".zip"]):
+            if sistem == "windows":
+                subprocess.Popen([cale_noua], shell=True)
+            elif sistem == "darwin":
+                subprocess.Popen(["open", cale_noua])
+            else:
+                subprocess.Popen(["xdg-open", cale_noua])
+            QApplication.quit()
+            return
+
+        exe_curent = sys.executable
+        if sistem == "windows":
+            bat = os.path.join(tempfile.gettempdir(), "mmp_upd.bat")
+            with open(bat, "w") as f:
+                f.write(f'@echo off\ntimeout /t 2 /nobreak > NUL\nmove /y "{cale_noua}" "{exe_curent}"\nstart "" "{exe_curent}"\ndel "%~f0"\n')
+            subprocess.Popen(["cmd.exe", "/c", bat], creationflags=subprocess.CREATE_NO_WINDOW)
+            QApplication.quit()
+        else:
+            os.chmod(cale_noua, 0o755)
+            os.replace(cale_noua, exe_curent)
+            subprocess.Popen([exe_curent])
+            QApplication.quit()
 
 if __name__ == "__main__":
     os.environ["QT_QPA_PLATFORM"] = "xcb"

@@ -4,7 +4,7 @@ pkgs.stdenv.mkDerivation rec {
   pname = "mmp-player";
   version = "1.1";
 
-  src = ./../MMP-Player-1.2-RO-EN-GPLv3.tar.gz;
+  src = ./../MMP-Player-1.3-RO-EN-GPLv3.tar.gz;
   sourceRoot = ".";
 
   nativeBuildInputs = [ pkgs.makeWrapper ];

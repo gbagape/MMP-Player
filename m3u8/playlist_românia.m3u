@@ -1,0 +1,96 @@
+#EXTM3U
+#EXTINF:-1 group-title="Generaliste",A7TV [Generaliste]
+https://a7tvlive.ro/A7TV/A7TV/playlist.m3u8
+#EXTINF:-1 group-title="Generaliste",Agro TV [Generaliste]
+https://agrotv.streamnet.ro/mobile_tv/agrotv.m3u8
+#EXTINF:-1 group-title="Știri",Aleph News [Știri]
+https://stream-aleph.m.ro/Aleph/ngrp:Alephnewsmain.stream_all/playlist.m3u8
+#EXTINF:-1 group-title="Generaliste",Atomic Academy [Generaliste]
+https://atomic.streamnet.ro/academia.m3u8
+#EXTINF:-1 group-title="Muzică",Atomic Tv [Muzică]
+https://atomic.streamnet.ro/atomictv.m3u8
+#EXTINF:-1 group-title="Generaliste",Bucovina TV [Generaliste]
+https://www.bucovinatv.ro/proxy/video/playlist.m3u8
+#EXTINF:-1 group-title="Filme",Comedy Play [Filme]
+https://stream1.antenaplay.ro/live/ComedyPlay/chunklist.m3u8
+#EXTINF:-1 group-title="Știri",Digi 24 [Știri]
+https://edge-ar.rcs-rds.ro/digi24ar/hq.m3u8
+#EXTINF:-1 group-title="Știri",Digi 24 [Știri]
+#EXTINF:-1 group-title="Sport",Digi Sport 3  [Sport]
+https://pulse1.sanseny001.shop/kuk3/usergendxt1v7slq2rnd.m3u8
+#EXTINF:-1 group-title="Sport",Digi Sport 4 [Sport]
+https://pulse1.sanseny001.shop/kuk4/usergendk9g3ks42t3n.m3u8
+#EXTINF:-1 group-title="Documentare",Discovery ID  [Documentare]
+https://onyx1.mofta001.cfd/cryme/usergendxn0487rnd.m3u8
+#EXTINF:-1 group-title="Știri",Euronews Romania
+https://www.youtube.com/euronewsro/live
+#EXTINF:-1 group-title="Filme",HBO [Filme]
+https://thor1.syndula001.cfd/h1/usergendx172s9rnd.m3u8
+#EXTINF:-1 group-title="Filme",HBO 2 [Filme]
+https://onyx1.mofta001.cfd/h2/usergendxn430rnd.m3u8
+#EXTINF:-1 group-title="Filme",HBO 3 [Filme]
+https://galandriel1.thobias001.cfd/h3/usergendx3kdg4rnd.m3u8
+#EXTINF:-1 group-title="Documentare",History [Documentare]
+https://galandriel1.thobias001.cfd/hystor/usergendxc9g8rnd.m3u8
+#EXTINF:-1 group-title="Muzică",Hit Music Channel Ro [Muzică]
+https://cronos.mangora1.cfd/hitivi/usergendhh62jfcs5rnd.m3u8
+#EXTINF:-1 group-title="Generaliste",Intermedia Tv [Generaliste]
+http://83.103.150.208:8080/stream/ram/playlist.m3u8
+#EXTINF:-1 group-title="Generaliste",Kanal D [Generaliste]
+https://stream1.kanald.ro/iphone/knd-live.m3u8
+#EXTINF:-1 group-title="Muzică",Kiss TV [Muzică]
+https://tv.broadcasting.ro/kisstv/a629c031-2170-4ee9-a36d-87a891aa3131.m3u8
+#EXTINF:-1 group-title="Desene animate",Minimax [Desene animate]
+https://atlantida1.aquax001.shop/minimaxy/usergendxny9zrnd.m3u8
+#EXTINF:-1 group-title="Moldova",Moldova 1 [Moldova]
+https://v.trm.md/static/streaming-playlists/hls/6b3b523a-6a02-444c-8129-8354bbeffbc9/master.m3u8
+#EXTINF:-1 group-title="Moldova",Moldova 2 [Moldova]
+https://v.trm.md/static/streaming-playlists/hls/937e4e0e-7174-4fb2-a299-480e68b49ecb/master.m3u8
+#EXTINF:-1 group-title="Generaliste",Nasul TV [Generaliste]
+https://live.nasul.tv/live/stream.m3u8
+#EXTINF:-1 group-title="Documentare",NatGeo Wild   [Documentare]
+https://flash1.bogulus1.cfd/wild/usergenr9qsi5gt.m3u8
+#EXTINF:-1 group-title="Documentare",National Geographic  [Documentare]
+https://onyx1.mofta001.cfd/ngeo/usergenrnd84oeigt.m3u8
+#EXTINF:-1 group-title="Sport",Prima sport 4 [Sport]
+https://pulse1.sanseny001.shop/puk4/usergendx3j2x4tqrnd.m3u8
+#EXTINF:-1 group-title="Sport",Prima sport 5 [Sport]
+https://pulse1.sanseny001.shop/puk5/usergen0grnd8l2y6gw.m3u8
+#EXTINF:-1 group-title="Generaliste",Pro TV [Generaliste]
+https://epsilon1.visionxman1.cfd/porky/high/usergenx7240lrnd.m3u8
+#EXTINF:-1 group-title="Muzica Folclorica",Rapsodia Tv [Muzica Folclorica]
+http://92.86.248.141:8080/ram/playlist.m3u8
+#EXTINF:-1 group-title="Generaliste",Realitatea Live (Moldova) [Generaliste]
+https://realitatealive.md/tv/rlive.m3u8
+#EXTINF:-1 group-title="Știri",Realitatea Plus [Știri]
+https://flash1.bogulus1.cfd/realy/usergenrx0j3qt.m3u8
+#EXTINF:-1 group-title="Muzică",Rock TV [Muzică]
+https://tv.broadcasting.ro/rocktv/85c83a80-4f71-4f2d-a8d6-43f676896bcb.m3u8
+#EXTINF:-1 group-title="Știri",Romania TV [Știri]
+https://cronos.mangora1.cfd/rtv/usergendx473dx9qrnd.m3u8
+#EXTINF:-1 group-title="Generaliste",TLC  [Generaliste]
+https://atlantida1.aquax001.shop/telece/usergendc8sxt317rnd.m3u8
+#EXTINF:-1 group-title="Generaliste",TV Plus Regional [Generaliste]
+http://85.186.146.34:8080
+#EXTINF:-1 group-title="Generaliste",TVR 1 [Generaliste]
+https://thor1.syndula001.cfd/tevere1/usergendxl4cjlrnd.m3u8
+#EXTINF:-1 group-title="Generaliste",TVR 1 [Generaliste]
+https://tvr-1.lg.mncdn.com/tvr1/smil:tvr1.smil/playlist.m3u8
+#EXTINF:-1 group-title="Generaliste",TVR 2 [Generaliste]
+https://thor1.syndula001.cfd/tevere2/usergendxl6d4vnd.m3u8
+#EXTINF:-1 group-title="Generaliste",TVR 3  [Generaliste]
+https://thor1.syndula001.cfd/tevere3/usergenx4klq9qrnd.m3u8
+#EXTINF:-1 group-title="Generaliste",TVR 3  [Generaliste]
+https://tvr-3.lg.mncdn.com/tvr3/smil:tvr3.smil/playlist.m3u8
+#EXTINF:-1 group-title="Generaliste",TVR Moldova [Generaliste]
+https://tvr-moldova.lg.mncdn.com/tvrmoldova/smil:tvrmoldova.smil/playlist.m3u8
+#EXTINF:-1 group-title="Documentare",Travel channel [Documentare]
+https://cronos.mangora1.cfd/travil/usergenjc20r4rnd.m3u8
+#EXTINF:-1 group-title="Muzică",U Tv [Muzică]
+https://cronos.mangora1.cfd/utivi/usergenck9astrnd.m3u8
+#EXTINF:-1 group-title="Muzică",Moldova Hit FM Video Stream [Muzică]
+https://hitfm.nfthost.net/hls/hitfm/live_all/playlist.m3u8
+#EXTINF:-1 group-title="Știri",Prima News [Știri]
+https://thor1.syndula001.cfd/prnews/usergenx2klq7rnd.m3u8
+#EXTINF:-1 group-title="",Sens TV
+https://live.senstv.ro/live/senstv_1080p/playlist.m3u8
