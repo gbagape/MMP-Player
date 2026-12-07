@@ -1205,7 +1205,7 @@ from PyQt6.QtCore import QThread
 from PyQt6.QtWidgets import QProgressDialog
 
 # --- CONFIGURARE AUTO-UPDATE ---
-VERSIUNE_MMP = ""
+VERSIUNE_MMP = "1.3"
 REPO_MMP = "gbagape/MMP-Player"
 
 TRADUCERI["ro"].update({
@@ -1288,38 +1288,46 @@ class WorkerVerificareUpdate(QThread):
                 assets = date.get("assets", [])
                 asset_ales = None
 
+                assets_valide = [
+                    a for a in assets
+                    if not a["name"].lower().endswith((".sha256", ".md"))
+                    and "complete-release" not in a["name"].lower()
+                    and a["name"] not in ("SHA256SUMS", "LICENSE")
+                ]
+
                 if sistem == "windows":
-                    for a in assets:
-                        if "windows" in a["name"].lower() or a["name"].lower().endswith(".exe"):
+                    for a in assets_valide:
+                        if a["name"].lower().endswith(".exe"):
                             asset_ales = a
                             break
                 elif sistem == "darwin":
-                    for a in assets:
+                    for a in assets_valide:
                         if "macos" in a["name"].lower() or a["name"].lower().endswith(".dmg"):
                             asset_ales = a
                             break
                 else:
                     # Linux: căutăm întâi pachetul nativ al distribuției (.deb, .rpm, .tar.zst etc.)
                     ext_preferata = _detecteaza_extensie_linux()
-                    for a in assets:
+                    for a in assets_valide:
                         if a["name"].lower().endswith(ext_preferata):
                             asset_ales = a
                             break
                     # Fallback 1: AppImage universal
                     if not asset_ales:
-                        for a in assets:
+                        for a in assets_valide:
                             if a["name"].lower().endswith(".appimage"):
                                 asset_ales = a
                                 break
                     # Fallback 2: arhivă generică tar.gz
                     if not asset_ales:
-                        for a in assets:
+                        for a in assets_valide:
                             if a["name"].lower().endswith(".tar.gz"):
                                 asset_ales = a
                                 break
 
-                if not asset_ales and assets:
-                    asset_ales = assets[0]
+                if not asset_ales and assets_valide:
+                    asset_ales = assets_valide[0]
+
 
                 dl_url = asset_ales["browser_download_url"] if asset_ales else date.get("zipball_url")
                 nume_fisier = asset_ales["name"] if asset_ales else f"MMP-Player-{tag_nou}.zip"
@@ -1369,42 +1377,6 @@ class WorkerDescarcareUpdate(QThread):
             self.finalizat.emit(cale_dest)
         except Exception as e:
             self.eroare.emit(str(e))
-
-class WorkerDescarcareUpdate(QThread):
-    """Descarcă noul executabil/installer și emite progresul în procente."""
-    progres = pyqtSignal(int)
-    finalizat = pyqtSignal(str)
-    eroare = pyqtSignal(str)
-
-    def __init__(self, url, nume_fisier):
-        super().__init__()
-        self.url = url
-        self.nume_fisier = nume_fisier
-        self.anulat = False
-
-    def run(self):
-        try:
-            cale_destinatie = os.path.join(tempfile.gettempdir(), self.nume_fisier)
-            with requests.get(self.url, stream=True, timeout=30) as r:
-                r.raise_for_status()
-                dimensiune_totala = int(r.headers.get("content-length", 0))
-                descarcat = 0
-
-                with open(cale_destinatie, "wb") as f:
-                    for chunk in r.iter_content(chunk_size=16384):
-                        if self.anulat:
-                            return
-                        if chunk:
-                            f.write(chunk)
-                            descarcat += len(chunk)
-                            if dimensiune_totala > 0:
-                                procent = int((descarcat / dimensiune_totala) * 100)
-                                self.progres.emit(procent)
-
-            self.finalizat.emit(cale_destinatie)
-        except Exception as e:
-            self.eroare.emit(str(e))
-
 
 class ManagerUpdate:
     """Clasă principală care leagă verificarea, fereastra de dialog și aplicarea update-ului."""
@@ -2703,11 +2675,8 @@ class PlayerPersonal(QMainWindow):
         sistem = platform.system().lower()
         nume_mic = cale_noua.lower()
 
-        if not getattr(sys, "frozen", False):
-            QMessageBox.information(self, self.tr("upd_title"), self.tr("upd_src_done").format(path=cale_noua))
-            return
-
-        if any(ext in nume_mic for ext in [".deb", ".rpm", "setup", ".msi", ".dmg", ".zip"]):
+        # 1. Deschide automat orice installer sau pachet de sistem (.deb, .rpm, Windows Setup.exe, macOS .zip etc.)
+        if any(ext in nume_mic for ext in [".deb", ".rpm", "setup", ".msi", ".pkg.tar.zst", ".txz", ".xbps", ".dmg", ".zip"]):
             if sistem == "windows":
                 subprocess.Popen([cale_noua], shell=True)
             elif sistem == "darwin":
@@ -2715,6 +2684,20 @@ class PlayerPersonal(QMainWindow):
             else:
                 subprocess.Popen(["xdg-open", cale_noua])
             QApplication.quit()
+            return
+
+        # 2. Dacă rulează ca AppImage pe Linux -> înlocuiește direct fișierul .AppImage de pe disc
+        appimage_path = os.environ.get("APPIMAGE")
+        if appimage_path and nume_mic.endswith(".appimage"):
+            os.chmod(cale_noua, 0o755)
+            os.replace(cale_noua, appimage_path)
+            subprocess.Popen([appimage_path])
+            QApplication.quit()
+            return
+
+        # 3. Fallback dacă este alt tip de fișier necompilat
+        if not getattr(sys, "frozen", False):
+            QMessageBox.information(self, self.tr("upd_title"), self.tr("upd_src_done").format(path=cale_noua))
             return
 
         exe_curent = sys.executable

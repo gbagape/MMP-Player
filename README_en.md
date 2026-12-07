@@ -1,6 +1,6 @@
 [![Download MMP Player v1.3](https://shields.io)](https://github.com/gbagape/MMP-Player/releases/tag/v1.3)
 
-# 🎬 MMP Player (Multimedia Player) v1.3
+# 🎬 MMP Player (Multimedia Personal Player) v1.3
 
 **MMP Player** is a fast, lightweight, and modern cross-platform multimedia player (**Linux, macOS, Windows**) powered by **PyQt6** and **libmpv**, featuring a bilingual interface (**English / Romanian**) and licensed under **GNU GPL v3**.
 
