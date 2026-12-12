@@ -2,8 +2,8 @@
 set -e
 
 if [ -z "$1" ]; then
-    echo "Utilizare: ./publish.sh <1.2> \"<Suport link-uri m3u8/IPTV, selector rezolutie stream si afisare nume canal, afisare lista canal, deschidere playlist fara fereastra plutitoare>\" [2]"
-    echo "Exemplu:   ./publish.sh 1.2 \"Noutati in versiunea 1.2\" 2"
+    echo "Utilizare: ./publish.sh <1.3> \"<Suport link-uri m3u8/IPTV, selector rezolutie stream si afisare nume canal, afisare lista canal, deschidere playlist fara fereastra plutitoare>\" [2]"
+    echo "Exemplu:   ./publish.sh 1.3 \"Reparare erori, adăugat iconuri iptv România 1.3\" 3"
     exit 1
 fi
 

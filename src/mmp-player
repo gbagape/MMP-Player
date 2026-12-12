@@ -12,7 +12,9 @@ if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
     os.environ["PATH"] = sys._MEIPASS + os.pathsep + os.environ.get("PATH", "")
     os.environ["LD_LIBRARY_PATH"] = sys._MEIPASS + os.pathsep + os.environ.get("LD_LIBRARY_PATH", "")
 import mpv
+import urllib.request
 
+from PyQt6.QtGui import QPixmap, QIcon
 from datetime import datetime
 from urllib.parse import urlparse
 from PyQt6.QtWidgets import (
@@ -29,6 +31,8 @@ from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QStyle
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit, QListWidget, QListWidgetItem, QSizeGrip
 from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QStandardPaths, QUrl
+from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkDiskCache, QNetworkRequest
 
 CONFIG_FILE = os.path.expanduser("~/.config/mmp_player.json")
 
@@ -38,7 +42,7 @@ class FereastraPlaylistIPTV(QWidget):
     def __init__(self, canale, player_principal):
         super().__init__(player_principal, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
         self.player = player_principal
-        self.canale = canale  # listă de tupluri (titlu, link_canal, grup)
+        self.canale = canale
         self.setMinimumSize(240, 280)
         self.resize(330, self.player.frameGeometry().height())
         self.prag_lipire = 30
@@ -112,21 +116,88 @@ class FereastraPlaylistIPTV(QWidget):
         text = self.cautare.text().lower().strip()
 
         filtrate = []
-        for titlu, link, grup in self.canale:
+        for titlu, link, grup, logo in self.canale:
             if cat_aleasa != "TOATE" and grup != cat_aleasa:
                 continue
             if text and text not in titlu.lower():
                 continue
-            filtrate.append((titlu, link, grup))
+            filtrate.append((titlu, link, grup, logo))
 
         self.populeaza(filtrate)
 
+    def _incarca_logo_url(self, url, item=None):
+        if not url:
+            return QIcon()
+        if not hasattr(self, "_cache_logouri"):
+            self._cache_logouri = {}
+        if url in self._cache_logouri:
+            return self._cache_logouri[url]
+
+        import hashlib
+        cache_dir = os.path.expanduser("~/.cache/mmp-player/logos")
+        os.makedirs(cache_dir, exist_ok=True)
+        hash_nume = hashlib.md5(url.encode("utf-8")).hexdigest() + ".png"
+        cale_cache = os.path.join(cache_dir, hash_nume)
+
+        # 1. Caută în assets/logos/ sau în cache-ul local de pe disc
+        baza_proiect = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+        nume_fisier = os.path.basename(url.split("?")[0])
+        cai_posibile = [
+            url,
+            cale_cache,
+            os.path.join(baza_proiect, "assets", "logos", nume_fisier),
+            os.path.join(baza_proiect, "assets", "logos", hash_nume),
+            os.path.join("/usr/share/mmp-player/assets/logos", nume_fisier),
+           os.path.join("/usr/share/mmp-player/assets/logos", hash_nume),
+           ]
+        for cale in cai_posibile:
+            if cale and os.path.isfile(cale):
+                pixmap = QPixmap(cale)
+                if not pixmap.isNull():
+                    icon = QIcon(pixmap)
+                    self._cache_logouri[url] = icon
+                    return icon
+
+        # 2. Descarcă asincron și salvează pe disc în ~/.cache/mmp-player/logos/
+        if url.startswith(("http://", "https://")) and item is not None:
+            req = QNetworkRequest(QUrl(url))
+            req.setRawHeader(b"User-Agent", b"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
+            reply = self.player.nam.get(req)
+            reply.finished.connect(lambda r=reply, u=url, it=item, c=cale_cache: self._la_logo_descarcat(r, u, it, c))
+
+        return QIcon()
+
+    def _la_logo_descarcat(self, reply, url, item, cale_cache):
+        if reply.error() == reply.NetworkError.NoError:
+            pixmap = QPixmap()
+            if pixmap.loadFromData(reply.readAll()):
+                pixmap.save(cale_cache, "PNG")  # Salvează fizic pe disc!
+                icon = QIcon(pixmap)
+                self._cache_logouri[url] = icon
+                try:
+                    item.setIcon(icon)
+                except RuntimeError:
+                    pass
+        reply.deleteLater()
+
     def populeaza(self, lista_canale):
+        from PyQt6.QtCore import QSize
         self.lista.clear()
-        for titlu, link_canal, grup in lista_canale:
+        self.lista.setIconSize(QSize(30, 18))
+
+        for canal in lista_canale:
+            if len(canal) == 4:
+                titlu, link_canal, grup, logo = canal
+            else:
+                titlu, link_canal, grup = canal
+                logo = ""
+
             item = QListWidgetItem(titlu)
             item.setData(Qt.ItemDataRole.UserRole, link_canal)
+            if logo:
+                item.setIcon(self._incarca_logo_url(logo, item))
             self.lista.addItem(item)
+
         self.lbl_info.setText(f" {len(lista_canale)} canale afișate")
 
     def eventFilter(self, obj, event):
@@ -1379,7 +1450,6 @@ class WorkerDescarcareUpdate(QThread):
             self.eroare.emit(str(e))
 
 class ManagerUpdate:
-    """Clasă principală care leagă verificarea, fereastra de dialog și aplicarea update-ului."""
     def __init__(self, parinte_widget):
         self.parinte = parinte_widget
         self.worker_verificare = None
@@ -1550,7 +1620,7 @@ class PlayerPersonal(QMainWindow):
             save_position_on_quit=self.setari["memoreaza_pozitia"], volume=self.setari["volum_implicit"],
             log_handler=print, msg_level="all=v"
         )
-        self.aplica_stil_subtitrare()  # <--- ADAUGĂ ACEASTĂ LINIE
+        self.aplica_stil_subtitrare()
         self.move(180, 60)
         self.creeaza_meniuri()
         self.build_mmp_player_dock()
@@ -1565,7 +1635,7 @@ class PlayerPersonal(QMainWindow):
         self.timer.start(400)
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
-        self.video_frame.setMouseTracking(True)  # Important ca mișcarea peste zona video să fie detectată
+        self.video_frame.setMouseTracking(True)
         QApplication.instance().installEventFilter(self)
         self._win_drag_start = None
         self._win_drag_offset = None
@@ -1581,10 +1651,19 @@ class PlayerPersonal(QMainWindow):
         self.timer_cursor.setInterval(2500)
         self.timer_cursor.timeout.connect(self.ascunde_cursor_fs)
 
+        # --- INIȚIALIZARE CACHE PE DISC PENTRU LOGO-URI IPTV ---
+        self.nam = QNetworkAccessManager(self)
+        self.logo_cache = QNetworkDiskCache(self)
+        cache_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.CacheLocation)
+        os.makedirs(cache_dir, exist_ok=True)
+        self.logo_cache.setCacheDirectory(cache_dir)
+        self.logo_cache.setMaximumCacheSize(100 * 1024 * 1024)  # Limită 100 MB
+        self.nam.setCache(self.logo_cache)
+        # ------------------------------------------------------
+
         ultimul_pl = self.setari.get("ultimul_playlist_iptv", "")
         if ultimul_pl and os.path.isfile(ultimul_pl):
             QTimer.singleShot(300, lambda: self.adauga_in_playlist([ultimul_pl]))
-
 
     def tr(self, key):
         lang = obtine_limba_activa(self.setari)
@@ -1935,7 +2014,6 @@ class PlayerPersonal(QMainWindow):
             self.dock_titlu.setText(link)
 
     def alege_rezolutie_stream(self):
-        """Afișează un meniu de selecție pentru rezoluțiile disponibile ale stream-ului curent."""
         try:
             tracks = self.player.track_list or []
         except Exception:
@@ -2130,7 +2208,7 @@ class PlayerPersonal(QMainWindow):
             self.setari = dlg.setari
             self.salveaza_setari()
             self.aplica_skin(self.setari["tema"])
-            self.aplica_stil_subtitrare()               # <--- ÎNLOCUIEȘTE vechile linii sub_font_size / sub_color / sub_pos cu aceasta!
+            self.aplica_stil_subtitrare()
             self.player.volume = self.setari["volum_implicit"]
 
     def deschide_preferinte(self):
@@ -2174,22 +2252,25 @@ class PlayerPersonal(QMainWindow):
         canale = []
         nume_curent = None
         grup_curent = "Altele"
+        logo_curent = ""
 
         for linie in continut.splitlines():
             linie = linie.strip()
             if not linie:
                 continue
             if linie.startswith("#EXTINF:"):
-                # Extrage group-title="..." dacă există
                 m = re.search(r'group-title="([^"]*)"', linie, re.IGNORECASE)
                 grup_curent = m.group(1).strip() if (m and m.group(1).strip()) else "Altele"
+                m_logo = re.search(r'tvg-logo="([^"]*)"', linie, re.IGNORECASE)
+                logo_curent = m_logo.group(1).strip() if m_logo else ""
                 nume_curent = linie.split(",", 1)[1].strip() if "," in linie else None
             elif not linie.startswith("#"):
                 if linie.startswith(("http://", "https://")) or os.path.exists(linie):
                     titlu = nume_curent or os.path.basename(linie.split("?")[0]) or linie
-                    canale.append((titlu, linie, grup_curent))
+                    canale.append((titlu, linie, grup_curent, logo_curent))
                 nume_curent = None
                 grup_curent = "Altele"
+                logo_curent = ""
 
         return canale if len(canale) > 0 else None
 
@@ -2202,11 +2283,11 @@ class PlayerPersonal(QMainWindow):
             if ".m3u" in f.lower():
                 canale = self.parseaza_lista_m3u(f)
                 if canale:
-                    for titlu, link_canal in canale:
+                    for titlu, link_canal, grup, logo in canale:
                         elemente_finale.append(link_canal)
                         self.nume_canale[link_canal] = titlu
-                if canale:
-                        self.deschide_fereastra_playlist(canale)
+                    self.deschide_fereastra_playlist(canale)
+                    continue
             elemente_finale.append(f)
 
         self.ultimul_playlist = elemente_finale
@@ -2219,7 +2300,6 @@ class PlayerPersonal(QMainWindow):
             if idx == 0:
                 self.player.ytdl = not este_hls
             self.player.command("loadfile", f, "replace" if idx == 0 else "append")
-
 
         if self.ultimul_playlist:
             primul = self.ultimul_playlist[0]
@@ -2276,7 +2356,6 @@ class PlayerPersonal(QMainWindow):
                 canale = self.parseaza_lista_m3u(f)
                 if canale:
                     toate_canalele_iptv.extend(canale)
-                    # Salvăm calea ultimului playlist valid deschis
                     self.setari["ultimul_playlist_iptv"] = f
                     self.salveaza_setari()
             else:
@@ -2301,9 +2380,8 @@ class PlayerPersonal(QMainWindow):
             return
 
         if fisiere_normale:
-            # Ascundem fereastra IPTV dacă este deschisă
             if hasattr(self, "fereastra_iptv") and self.fereastra_iptv:
-                self.fereastra_iptv.hide()  # sau .close() dacă vrei să o închizi complet
+                self.fereastra_iptv.hide()
 
             self.player.pause = False
             self.oprit_manual = False
@@ -2362,8 +2440,6 @@ class PlayerPersonal(QMainWindow):
 
             self.adauga_in_playlist([link])
 
-
-
     def incarca_subtitrare(self):
         sub, _ = QFileDialog.getOpenFileName(self, self.tr("dlg_sub_title"), self.setari["folder_implicit"], "Subtitrari (*.srt *.sub *.ass *.vtt)")
         if sub: self.player.sub_add(sub)
@@ -2400,7 +2476,6 @@ class PlayerPersonal(QMainWindow):
             sl.setValue(0)
 
     def toggle_play(self):
-        # Dacă a fost oprit cu Stop sau playlist-ul e gol, reîncarcă ultimul fișier/playlist/URL de la 00:00:00
         if getattr(self, "oprit_manual", False) or self.player.idle_active:
             lista = getattr(self, "ultimul_playlist", [])
             if lista:
@@ -2494,7 +2569,6 @@ class PlayerPersonal(QMainWindow):
             if cale_activa and cale_activa != getattr(self, "_ultima_cale_afisata", None):
                 self._ultima_cale_afisata = cale_activa
                 self.fisier_curent = cale_activa
-                # Ia numele canalului din dicționarul IPTV, din metadatele mpv (media-title) sau din numele fișierului
                 nume_iptv = getattr(self, "nume_canale", {}).get(cale_activa)
                 titlu_mpv = self.player.media_title
                 if nume_iptv:
@@ -2716,6 +2790,7 @@ class PlayerPersonal(QMainWindow):
 if __name__ == "__main__":
     os.environ["QT_QPA_PLATFORM"] = "xcb"
     app = QApplication(sys.argv)
+    app.setApplicationName("MMP-Player")
     app.setDesktopFileName("mmp-player")
     app.setWindowIcon(gaseste_iconita_mmp())
     locale.setlocale(locale.LC_NUMERIC, "C")
