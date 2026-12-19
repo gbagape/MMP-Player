@@ -45,7 +45,7 @@ chmod +x MMP-Player-1.3-Linux-Universal.run
 | Distribuție | Comandă de instalare |
 | :--- | :--- |
 | **Arch Linux / Manjaro / EndeavourOS** | `sudo pacman -U mmp-player-1.3-1-any.pkg.tar.zst` |
-| **Ubuntu / Linux Mint (PPA Oficial — 22.04+)** | `sudo add-apt-repository -y ppa:gbagape/mmp-player && sudo apt update && sudo apt install -y mmp-player` |
+| **Ubuntu / Linux Mint (Official PPA — 22.04–26.04 / Mint 21–27)** | `sudo add-apt-repository -y ppa:gbagape/mmp-player && sudo apt update && sudo apt install -y mmp-player` |
 | **Debian / Ubuntu / Linux Mint (.deb Manual)** | `sudo apt install ./mmp-player_1.3_all.deb` |
 | **Fedora / PCLinuxOS / RHEL / Nobara** | `sudo dnf install ./mmp-player-1.3-1.noarch.rpm` |
 | **openSUSE Tumbleweed / Leap** | `sudo zypper install ./mmp-player-1.3-1.noarch.rpm` |
