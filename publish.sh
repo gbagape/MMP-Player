@@ -3,7 +3,7 @@ set -e
 
 if [ -z "$1" ]; then
     echo "Utilizare: ./publish.sh <1.3> \"<Suport link-uri m3u8/IPTV, selector rezolutie stream si afisare nume canal, afisare lista canal, deschidere playlist fara fereastra plutitoare>\" [2]"
-    echo "Exemplu:   ./publish.sh 1.3 \"Reparare erori, adăugat iconuri iptv România 1.3\" 3"
+    echo "Exemplu:   ./publish.sh 1.3 \"Ubuntu 22.04 / 24.04 / 26.04 & Linux Mint 21 / 22 / 27 1.3\" 4"
     exit 1
 fi
 
