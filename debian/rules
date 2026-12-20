@@ -7,5 +7,9 @@ override_dh_auto_install:
 	install -Dm644 assets/mmp-player.png debian/mmp-player/usr/share/icons/hicolor/256x256/apps/mmp-player.png
 	install -Dm644 assets/mmp-despre.png debian/mmp-player/usr/share/icons/hicolor/256x256/apps/mmp-despre.png
 	install -Dm644 LICENSE debian/mmp-player/usr/share/doc/mmp-player/copyright
+	mkdir -p debian/mmp-player/usr/share/mmp-player/m3u8 debian/mmp-player/usr/share/mmp-player/assets
+	cp -r m3u8/* debian/mmp-player/usr/share/mmp-player/m3u8/
+	cp -r assets/* debian/mmp-player/usr/share/mmp-player/assets/
 	mkdir -p debian/mmp-player/usr/share/applications
 	printf "[Desktop Entry]\nName=MMP Player\nComment=Bilingual multimedia player (MPV + PyQt6)\nExec=mmp-player %%F\nIcon=mmp-player\nTerminal=false\nType=Application\nCategories=AudioVideo;Player;Video;\n" > debian/mmp-player/usr/share/applications/mmp-player.desktop
+

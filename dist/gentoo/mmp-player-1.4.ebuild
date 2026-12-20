@@ -29,4 +29,8 @@ src_install() {
 	domenu assets/mmp-player.desktop
 	doicon -s scalable assets/mmp-player.png
 	dodoc LICENSE
+    insinto /usr/share/mmp-player/m3u8
+    doins -r m3u8/*
+    insinto /usr/share/mmp-player/assets
+    doins -r assets/*
 }

@@ -46,6 +46,7 @@ for sz in 16 24 32 48 64 128 256 512; do
     rm -f "/usr/local/share/icons/hicolor/${sz}x${sz}/apps/mmp-player.png"
 done
 rm -rf /usr/local/share/licenses/mmp-player
+rm -rf /usr/share/mmp-player
 update-desktop-database /usr/local/share/applications 2>/dev/null || true
 ADMIN_UNINST
 }
@@ -80,6 +81,16 @@ for sz in 16 24 32 48 64 128 256 512; do
     fi
 done
 install -m 644 "$DIR/LICENSE" /usr/local/share/licenses/mmp-player/LICENSE
+
+mkdir -p /usr/share/mmp-player/assets /usr/share/mmp-player/m3u8
+if [[ -d "$DIR/assets" ]]; then
+    cp -r "$DIR/assets/"* /usr/share/mmp-player/assets/ 2>/dev/null || true
+fi
+if [[ -d "$DIR/m3u8" ]]; then
+    cp -r "$DIR/m3u8/"* /usr/share/mmp-player/m3u8/ 2>/dev/null || true
+fi
+chmod -R a+rX /usr/share/mmp-player
+
 update-desktop-database /usr/local/share/applications 2>/dev/null || true
 gtk-update-icon-cache -f -t /usr/local/share/icons/hicolor 2>/dev/null || true
 ADMIN_INST

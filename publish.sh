@@ -28,6 +28,9 @@ done
 
 sudo cp src/mmp-player /usr/bin/mmp-player
 sudo chmod 755 /usr/bin/mmp-player
+sudo mkdir -p /usr/share/mmp-player/m3u8 /usr/share/mmp-player/assets
+sudo cp -r m3u8/* /usr/share/mmp-player/m3u8/ 2>/dev/null || true
+sudo cp -r assets/* /usr/share/mmp-player/assets/ 2>/dev/null || true
 
 echo "=== 2. Reconstruire pachete (Linux, macOS, Windows) ==="
 MAC_OLD=$(ls dist/MMP-Player-*-macOS.app.zip 2>/dev/null | head -n 1)
@@ -41,11 +44,13 @@ bash packaging/adauga_gentoo_void_nix.sh
 bash packaging/genereaza_appimage_si_sha256.sh
 
 # Pachet Arch Linux (.pkg.tar.zst)
-mkdir -p build_tmp/arch/usr/bin build_tmp/arch/usr/share/applications build_tmp/arch/usr/share/icons/hicolor/256x256/apps build_tmp/arch/usr/share/licenses/mmp-player
+mkdir -p build_tmp/arch/usr/bin build_tmp/arch/usr/share/applications build_tmp/arch/usr/share/icons/hicolor/256x256/apps build_tmp/arch/usr/share/licenses/mmp-player build_tmp/arch/usr/share/mmp-player/m3u8 build_tmp/arch/usr/share/mmp-player/assets
 cp src/mmp-player build_tmp/arch/usr/bin/mmp-player
 cp assets/mmp-player.desktop build_tmp/arch/usr/share/applications/
 cp assets/mmp-player.png build_tmp/arch/usr/share/icons/hicolor/256x256/apps/
 cp LICENSE build_tmp/arch/usr/share/licenses/mmp-player/LICENSE
+cp -r m3u8/* build_tmp/arch/usr/share/mmp-player/m3u8/ 2>/dev/null || true
+cp -r assets/* build_tmp/arch/usr/share/mmp-player/assets/ 2>/dev/null || true
 cat << PKG > build_tmp/arch/.PKGINFO
 pkgname = mmp-player
 pkgbase = mmp-player
@@ -79,6 +84,7 @@ if command -v makensis >/dev/null 2>&1 && [ -f packaging/windows/libmpv-2.dll ];
     cp src/mmp-player build_tmp/win/mmp-player.pyw
     cp packaging/windows/libmpv-2.dll build_tmp/win/
     cp assets/mmp-player.png build_tmp/win/
+    cp -r m3u8 build_tmp/win/
     cp LICENSE build_tmp/win/
     python3 -c 'from PIL import Image; Image.open("assets/mmp-player.png").save("build_tmp/win/mmp-player.ico", format="ICO", sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])' 2>/dev/null || true
 
@@ -114,6 +120,9 @@ Section "MMP Player $VER" SecMain
   File "LICENSE"
   IfFileExists "mmp-player.ico" 0 +2
     File "mmp-player.ico"
+  SetOutPath "\$INSTDIR\m3u8"
+  File /r "m3u8\*.*"
+  SetOutPath "\$INSTDIR"
   CreateDirectory "\$SMPROGRAMS\MMP Player"
   CreateShortCut "\$SMPROGRAMS\MMP Player\MMP Player.lnk" "\$INSTDIR\MMP-Player.bat" "" "\$INSTDIR\mmp-player.ico"
   CreateShortCut "\$DESKTOP\MMP Player.lnk" "\$INSTDIR\MMP-Player.bat" "" "\$INSTDIR\mmp-player.ico"

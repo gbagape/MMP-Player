@@ -3,8 +3,8 @@ set -e
 
 mkdir -p dist/gentoo dist/void dist/nix
 
-# 1. Gentoo Ebuild (mmp-player-1.3.ebuild)
-cat << 'EBUILD' > dist/gentoo/mmp-player-1.3.ebuild
+# 1. Gentoo Ebuild (mmp-player-1.4.ebuild)
+cat << 'EBUILD' > dist/gentoo/mmp-player-1.4.ebuild
 # Copyright 2026 MMP Player Contributors
 # Distributed under the terms of the GNU General Public License v3
 
@@ -36,6 +36,10 @@ src_install() {
 	domenu assets/mmp-player.desktop
 	doicon -s scalable assets/mmp-player.png
 	dodoc LICENSE
+    insinto /usr/share/mmp-player/m3u8
+    doins -r m3u8/*
+    insinto /usr/share/mmp-player/assets
+    doins -r assets/*
 }
 EBUILD
 
@@ -58,6 +62,10 @@ do_install() {
 	vinstall assets/mmp-player.desktop 644 usr/share/applications
 	vinstall assets/mmp-player.png 644 usr/share/icons/hicolor/scalable/apps
 	vlicense LICENSE
+    vmkdir usr/share/mmp-player/m3u8
+    vcopy "m3u8/*" usr/share/mmp-player/m3u8
+    vmkdir usr/share/mmp-player/assets
+    vcopy "assets/*" usr/share/mmp-player/assets
 }
 VOIDTPL
 
@@ -69,7 +77,7 @@ pkgs.stdenv.mkDerivation rec {
   pname = "mmp-player";
   version = "1.1";
 
-  src = ./../MMP-Player-1.3-RO-EN-GPLv3.tar.gz;
+  src = ./../MMP-Player-1.4-RO-EN-GPLv3.tar.gz;
   sourceRoot = ".";
 
   nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -83,6 +91,9 @@ pkgs.stdenv.mkDerivation rec {
     install -Dm644 assets/mmp-player.desktop $out/share/applications/mmp-player.desktop
     install -Dm644 assets/mmp-player.png $out/share/icons/hicolor/256x256/apps/mmp-player.png
     install -Dm644 LICENSE $out/share/licenses/mmp-player/LICENSE
+    mkdir -p $out/m3u8 $out/assets
+    cp -r m3u8/* $out/m3u8/
+    cp -r assets/* $out/assets/
     wrapProgram $out/bin/mmp-player \
       --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath [ pkgs.mpv ]}"
   '';
@@ -100,8 +111,8 @@ if ! grep -q "command -v emerge" install.sh; then
     sed -i '/elif command -v xbps-install/i \    elif command -v emerge >/dev/null 2>&1;\n        $SUDO emerge --noreplace dev-lang/python dev-python/pyqt6 media-video/mpv dev-python/python-mpv' install.sh
 fi
 
-tar -czf "dist/MMP-Player-1.3-RO-EN-GPLv3.tar.gz" src assets LICENSE install.sh
-cat << 'RUNHDR' > "dist/MMP-Player-1.3-Linux-Universal.run"
+tar -czf "dist/MMP-Player-1.4-RO-EN-GPLv3.tar.gz" src assets m3u8 LICENSE install.sh
+cat << 'RUNHDR' > "dist/MMP-Player-1.4-Linux-Universal.run"
 #!/usr/bin/env bash
 set -e
 TMPDIR="$(mktemp -d /tmp/mmp-player-install.XXXXXX)"
@@ -112,8 +123,8 @@ bash "$TMPDIR/install.sh" "$@"
 exit 0
 __ARCHIVE_BELOW__
 RUNHDR
-cat "dist/MMP-Player-1.3-RO-EN-GPLv3.tar.gz" >> "dist/MMP-Player-1.3-Linux-Universal.run"
-chmod +x "dist/MMP-Player-1.3-Linux-Universal.run"
+cat "dist/MMP-Player-1.4-RO-EN-GPLv3.tar.gz" >> "dist/MMP-Player-1.4-Linux-Universal.run"
+chmod +x "dist/MMP-Player-1.4-Linux-Universal.run"
 
 echo "✅ Suport adăugat pentru Gentoo (.ebuild), Void Linux (template), NixOS (default.nix) + Slackware (.txz)!"
 ls -R dist/

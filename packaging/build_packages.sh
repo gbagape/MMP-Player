@@ -2,13 +2,13 @@
 set -e
 
 APP="mmp-player"
-VER="1.3"
+VER="1.4"
 OUT="dist"
 rm -rf "$OUT" build_tmp
 mkdir -p "$OUT" build_tmp
 
 echo "📦 1. Generare arhivă sursă bilingvă (RO + EN + GPL v3)..."
-tar -czf "$OUT/MMP-Player-${VER}-RO-EN-GPLv3.tar.gz" src assets LICENSE install.sh
+tar -czf "$OUT/MMP-Player-${VER}-RO-EN-GPLv3.tar.gz" src assets m3u8 LICENSE install.sh
 
 echo "📦 2. Generare installer universal Linux (.run)..."
 cat << 'RUNHDR' > "$OUT/MMP-Player-${VER}-Linux-Universal.run"
@@ -29,11 +29,13 @@ chmod +x "$OUT/MMP-Player-${VER}-Linux-Universal.run"
 if command -v dpkg-deb >/dev/null 2>&1; then
     echo "📦 3. Construire pachet .deb..."
     DEB="build_tmp/deb"
-    mkdir -p "$DEB/DEBIAN" "$DEB/usr/bin" "$DEB/usr/share/applications" "$DEB/usr/share/icons/hicolor/scalable/apps" "$DEB/usr/share/doc/$APP"
+    mkdir -p "$DEB/DEBIAN" "$DEB/usr/bin" "$DEB/usr/share/applications" "$DEB/usr/share/icons/hicolor/scalable/apps" "$DEB/usr/share/doc/$APP" "$DEB/usr/share/mmp-player/m3u8" "$DEB/usr/share/mmp-player/assets"
     cp src/mmp-player "$DEB/usr/bin/$APP"
     cp assets/mmp-player.desktop "$DEB/usr/share/applications/"
     cp assets/mmp-player.png "$DEB/usr/share/icons/hicolor/scalable/apps/"
     cp LICENSE "$DEB/usr/share/doc/$APP/copyright"
+    cp -r m3u8/* "$DEB/usr/share/mmp-player/m3u8/" 2>/dev/null || true
+    cp -r assets/* "$DEB/usr/share/mmp-player/assets/" 2>/dev/null || true
     cat << CTRL > "$DEB/DEBIAN/control"
 Package: $APP
 Version: $VER
@@ -81,6 +83,7 @@ if command -v rpmbuild >/dev/null 2>&1; then
     RPMTOP="$(pwd)/build_tmp/rpm"
     mkdir -p "$RPMTOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
     cp src/mmp-player assets/mmp-player.desktop assets/mmp-player.png LICENSE "$RPMTOP/SOURCES/"
+    tar -czf "$RPMTOP/SOURCES/extra_data.tar.gz" m3u8 assets
     cat << SPEC > "$RPMTOP/SPECS/$APP.spec"
 Name:           $APP
 Version:        $VER
@@ -93,6 +96,7 @@ Source0:        mmp-player
 Source1:        mmp-player.desktop
 Source2:        mmp-player.png
 Source3:        LICENSE
+Source4:        extra_data.tar.gz
 
 %description
 MMP Player (Multimedia Player) with bilingual RO/EN interface, powered by PyQt6 and libmpv.
@@ -102,12 +106,15 @@ install -Dm755 %{SOURCE0} %{buildroot}/usr/bin/mmp-player
 install -Dm644 %{SOURCE1} %{buildroot}/usr/share/applications/mmp-player.desktop
 install -Dm644 %{SOURCE2} %{buildroot}/usr/share/icons/hicolor/256x256/apps/mmp-player.png
 install -Dm644 %{SOURCE3} %{buildroot}/usr/share/licenses/mmp-player/LICENSE
+mkdir -p %{buildroot}/usr/share/mmp-player
+tar -xzf %{SOURCE4} -C %{buildroot}/usr/share/mmp-player
 
 %files
 %license /usr/share/licenses/mmp-player/LICENSE
 /usr/bin/mmp-player
 /usr/share/applications/mmp-player.desktop
 /usr/share/icons/hicolor/256x256/apps/mmp-player.png
+/usr/share/mmp-player
 SPEC
     rpmbuild --define "_topdir $RPMTOP" -bb "$RPMTOP/SPECS/$APP.spec"
     find "$RPMTOP/RPMS" -name "*.rpm" -exec cp {} "$OUT/" \;
@@ -117,11 +124,13 @@ fi
 if command -v appimagetool >/dev/null 2>&1; then
     echo "📦 6. Construire AppImage..."
     APPDIR="build_tmp/MMP-Player.AppDir"
-    mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/licenses/mmp-player"
+    mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/licenses/mmp-player" "$APPDIR/usr/m3u8" "$APPDIR/usr/assets"
     cp src/mmp-player "$APPDIR/usr/bin/mmp-player"
     cp assets/mmp-player.desktop "$APPDIR/"
     cp assets/mmp-player.png "$APPDIR/"
     cp LICENSE "$APPDIR/usr/share/licenses/mmp-player/LICENSE"
+    cp -r m3u8/* "$APPDIR/usr/m3u8/" 2>/dev/null || true
+    cp -r assets/* "$APPDIR/usr/assets/" 2>/dev/null || true
     cat << 'APPRUN' > "$APPDIR/AppRun"
 #!/usr/bin/env bash
 HERE="$(dirname "$(readlink -f "${0}")")"
@@ -133,5 +142,5 @@ fi
 
 rm -rf build_tmp
 echo ""
-echo "✅ Toate pachetele au fost generate în folderul MMP-Player-1.3/$OUT/:"
+echo "✅ Toate pachetele au fost generate în folderul MMP-Player-1.4/$OUT/:"
 ls -lh "$OUT"

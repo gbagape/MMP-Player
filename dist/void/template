@@ -15,4 +15,8 @@ do_install() {
 	vinstall assets/mmp-player.desktop 644 usr/share/applications
 	vinstall assets/mmp-player.png 644 usr/share/icons/hicolor/scalable/apps
 	vlicense LICENSE
+    vmkdir usr/share/mmp-player/m3u8
+    vcopy "m3u8/*" usr/share/mmp-player/m3u8
+    vmkdir usr/share/mmp-player/assets
+    vcopy "assets/*" usr/share/mmp-player/assets
 }

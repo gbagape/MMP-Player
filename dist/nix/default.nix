@@ -4,7 +4,7 @@ pkgs.stdenv.mkDerivation rec {
   pname = "mmp-player";
   version = "1.1";
 
-  src = ./../MMP-Player-1.3-RO-EN-GPLv3.tar.gz;
+  src = ./../MMP-Player-1.4-RO-EN-GPLv3.tar.gz;
   sourceRoot = ".";
 
   nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -18,6 +18,9 @@ pkgs.stdenv.mkDerivation rec {
     install -Dm644 assets/mmp-player.desktop $out/share/applications/mmp-player.desktop
     install -Dm644 assets/mmp-player.png $out/share/icons/hicolor/256x256/apps/mmp-player.png
     install -Dm644 LICENSE $out/share/licenses/mmp-player/LICENSE
+    mkdir -p $out/m3u8 $out/assets
+    cp -r m3u8/* $out/m3u8/
+    cp -r assets/* $out/assets/
     wrapProgram $out/bin/mmp-player \
       --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath [ pkgs.mpv ]}"
   '';

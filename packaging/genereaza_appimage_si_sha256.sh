@@ -2,7 +2,7 @@
 set -e
 
 APP="mmp-player"
-VER="1.3"
+VER="1.4"
 OUT="dist"
 mkdir -p "$OUT"
 
@@ -16,6 +16,9 @@ cp assets/mmp-player.desktop "$APPDIR/"
 cp assets/mmp-player.png "$APPDIR/mmp-player.png"
 cp assets/mmp-player.png "$APPDIR/.DirIcon"
 cp assets/mmp-player.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/mmp-player.png"
+mkdir -p "$APPDIR/usr/m3u8" "$APPDIR/usr/assets"
+cp -r m3u8/* "$APPDIR/usr/m3u8/" 2>/dev/null || true
+cp -r assets/* "$APPDIR/usr/assets/" 2>/dev/null || true
 cp LICENSE "$APPDIR/usr/share/licenses/$APP/LICENSE"
 
 cat << 'APPRUN' > "$APPDIR/AppRun"
