@@ -1,0 +1,4 @@
+tar-ignore = dist
+tar-ignore = .git
+tar-ignore = build_tmp
+tar-ignore = packaging/windows
