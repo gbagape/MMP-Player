@@ -1,5 +1,5 @@
-mmp-player (1.3-4~resolute1) resolute; urgency=medium
+mmp-player (1.4-1~resolute1) resolute; urgency=medium
 
-  * Update README files for Linux Mint 27 support
+  * Include playlist m3u8 si sigle preinstalate la prima pornire (RO/EN)
 
- -- gbagape <gbagape@gmail.com>  Sat, 19 Dec 2026 04:20:23 +0200
+ -- gbagape <gbagape@gmail.com>  Sun, 20 Dec 2026 09:44:36 +0200
